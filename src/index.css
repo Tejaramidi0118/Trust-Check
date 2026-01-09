@@ -1,0 +1,198 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+@layer base {
+  :root {
+    /* TrustCheck AI - Forensic Dark Theme */
+    --background: 222 47% 6%;
+    --foreground: 210 40% 96%;
+
+    --card: 222 47% 8%;
+    --card-foreground: 210 40% 96%;
+
+    --popover: 222 47% 10%;
+    --popover-foreground: 210 40% 96%;
+
+    /* Electric Cyan - Primary brand */
+    --primary: 192 95% 55%;
+    --primary-foreground: 222 47% 6%;
+
+    /* Deep Slate - Secondary */
+    --secondary: 217 33% 17%;
+    --secondary-foreground: 210 40% 96%;
+
+    --muted: 217 33% 14%;
+    --muted-foreground: 215 20% 55%;
+
+    /* Accent - Subtle highlight */
+    --accent: 217 33% 20%;
+    --accent-foreground: 210 40% 96%;
+
+    /* Trust Green - Verified/Safe */
+    --trust: 152 69% 45%;
+    --trust-foreground: 222 47% 6%;
+
+    /* Warning Amber */
+    --warning: 38 92% 50%;
+    --warning-foreground: 222 47% 6%;
+
+    /* Danger Red - Manipulation detected */
+    --danger: 0 84% 60%;
+    --danger-foreground: 210 40% 98%;
+
+    /* Analysis Blue */
+    --analysis: 217 91% 60%;
+    --analysis-foreground: 210 40% 98%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 217 33% 20%;
+    --input: 217 33% 17%;
+    --ring: 192 95% 55%;
+
+    --radius: 0.5rem;
+
+    /* Sidebar */
+    --sidebar-background: 222 47% 5%;
+    --sidebar-foreground: 210 40% 85%;
+    --sidebar-primary: 192 95% 55%;
+    --sidebar-primary-foreground: 222 47% 6%;
+    --sidebar-accent: 217 33% 12%;
+    --sidebar-accent-foreground: 210 40% 96%;
+    --sidebar-border: 217 33% 15%;
+    --sidebar-ring: 192 95% 55%;
+
+    /* Custom gradients */
+    --gradient-forensic: linear-gradient(135deg, hsl(192 95% 55% / 0.15), hsl(217 91% 60% / 0.15));
+    --gradient-danger: linear-gradient(135deg, hsl(0 84% 60% / 0.2), hsl(38 92% 50% / 0.1));
+    --gradient-trust: linear-gradient(135deg, hsl(152 69% 45% / 0.2), hsl(192 95% 55% / 0.1));
+    --gradient-scan: linear-gradient(90deg, transparent, hsl(192 95% 55% / 0.4), transparent);
+    
+    /* Shadows */
+    --shadow-glow-primary: 0 0 30px hsl(192 95% 55% / 0.3);
+    --shadow-glow-danger: 0 0 30px hsl(0 84% 60% / 0.3);
+    --shadow-glow-trust: 0 0 30px hsl(152 69% 45% / 0.3);
+  }
+
+  .dark {
+    --background: 222 47% 4%;
+    --foreground: 210 40% 98%;
+    --card: 222 47% 6%;
+    --card-foreground: 210 40% 98%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-family: 'Inter', sans-serif;
+  }
+
+  .font-mono {
+    font-family: 'JetBrains Mono', monospace;
+  }
+}
+
+@layer components {
+  /* Scanning animation */
+  .scan-line {
+    @apply absolute left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-primary to-transparent;
+    animation: scan 2s ease-in-out infinite;
+  }
+
+  @keyframes scan {
+    0%, 100% { top: 0; opacity: 0; }
+    10% { opacity: 1; }
+    90% { opacity: 1; }
+    100% { top: 100%; opacity: 0; }
+  }
+
+  /* Pulse glow */
+  .pulse-glow {
+    animation: pulse-glow 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse-glow {
+    0%, 100% { box-shadow: 0 0 5px hsl(var(--primary) / 0.3); }
+    50% { box-shadow: 0 0 20px hsl(var(--primary) / 0.6); }
+  }
+
+  /* Data stream animation */
+  .data-stream {
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(var(--primary) / 0.1),
+      hsl(var(--primary) / 0.3),
+      hsl(var(--primary) / 0.1),
+      transparent
+    );
+    background-size: 200% 100%;
+    animation: stream 1.5s linear infinite;
+  }
+
+  @keyframes stream {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+
+  /* Credibility meter gradient */
+  .credibility-gradient {
+    background: linear-gradient(90deg, 
+      hsl(var(--danger)) 0%, 
+      hsl(var(--warning)) 50%, 
+      hsl(var(--trust)) 100%
+    );
+  }
+
+  /* Grid pattern overlay */
+  .grid-pattern {
+    background-image: 
+      linear-gradient(hsl(var(--primary) / 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(var(--primary) / 0.03) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+
+  /* Forensic card styling */
+  .forensic-card {
+    @apply bg-card border border-border rounded-lg;
+    background: linear-gradient(135deg, hsl(var(--card)) 0%, hsl(222 47% 7%) 100%);
+  }
+
+  /* Heatmap overlay colors */
+  .heatmap-low { background: hsl(152 69% 45% / 0.4); }
+  .heatmap-medium { background: hsl(38 92% 50% / 0.5); }
+  .heatmap-high { background: hsl(0 84% 60% / 0.6); }
+
+  /* Status indicators */
+  .status-authentic { @apply bg-trust text-trust-foreground; }
+  .status-suspicious { @apply bg-warning text-warning-foreground; }
+  .status-manipulated { @apply bg-danger text-danger-foreground; }
+  .status-analyzing { @apply bg-analysis text-analysis-foreground; }
+}
+
+@layer utilities {
+  .text-gradient-primary {
+    @apply bg-gradient-to-r from-primary to-analysis bg-clip-text text-transparent;
+  }
+
+  .text-gradient-danger {
+    @apply bg-gradient-to-r from-danger to-warning bg-clip-text text-transparent;
+  }
+
+  .border-glow-primary {
+    box-shadow: 0 0 10px hsl(var(--primary) / 0.3), inset 0 0 10px hsl(var(--primary) / 0.1);
+  }
+
+  .border-glow-danger {
+    box-shadow: 0 0 10px hsl(var(--danger) / 0.3), inset 0 0 10px hsl(var(--danger) / 0.1);
+  }
+}

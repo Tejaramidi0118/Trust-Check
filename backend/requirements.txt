@@ -1,0 +1,16 @@
+fastapi
+uvicorn
+python-multipart
+spacy
+duckduckgo-search>=4.0
+requests
+beautifulsoup4
+transformers
+torch
+pillow
+numpy
+scipy
+opencv-python-headless
+librosa
+torchaudio
+moviepy

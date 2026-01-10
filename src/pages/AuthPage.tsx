@@ -47,8 +47,12 @@ export default function AuthPage() {
         if (error) {
           toast.error(error.message);
         } else {
-          toast.success('Account created! You can now sign in.');
-          navigate('/dashboard');
+          toast.success('Registration successful! Please check your email to confirm your account before logging in.', {
+            duration: 6000,
+          });
+          // Do NOT navigate to dashboard if email confirmation is required by Supabase settings
+          // Stay on login page or switch to login mode
+          setIsLogin(true);
         }
       }
     } finally {

@@ -5,10 +5,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBlockchainRecords } from '@/hooks/useReports';
-import { 
-  Blocks, 
-  Link as LinkIcon, 
-  Shield, 
+import {
+  Blocks,
+  Link as LinkIcon,
+  Shield,
   CheckCircle,
   Clock,
   ExternalLink,
@@ -58,8 +58,8 @@ export default function BlockchainPage() {
 
   return (
     <div className="min-h-screen">
-      <Header 
-        title="Blockchain Verification" 
+      <Header
+        title="Blockchain Verification"
         subtitle="Immutable integrity records"
       />
 
@@ -116,11 +116,11 @@ export default function BlockchainPage() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
             <div>
               <p className="text-muted-foreground">Network</p>
-              <p className="font-mono text-foreground">Polygon PoS</p>
+              <p className="font-mono text-foreground">Polygon Amoy</p>
             </div>
             <div>
               <p className="text-muted-foreground">Chain ID</p>
-              <p className="font-mono text-foreground">137</p>
+              <p className="font-mono text-foreground">80002</p>
             </div>
             <div>
               <p className="text-muted-foreground">Gas Price</p>
@@ -148,18 +148,18 @@ export default function BlockchainPage() {
           {records.length === 0 ? (
             <div className="forensic-card p-8 text-center">
               <FileQuestion className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-              <h3 className="text-lg font-semibold mb-2">No Blockchain Records</h3>
+              <h3 className="text-lg font-semibold mb-2">No Verified Records</h3>
               <p className="text-muted-foreground mb-4">
-                Complete an analysis to create your first blockchain verification record.
+                To create an immutable proof, analyze a media file and click <strong>"Anchor to Blockchain"</strong> on the results page.
               </p>
               <Button onClick={() => navigate('/upload')}>
-                Upload Media
+                Start New Analysis
               </Button>
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {records.map((record, index) => (
-                <div 
+                <div
                   key={record.id}
                   className="animate-fade-in cursor-pointer"
                   style={{ animationDelay: `${index * 100}ms` }}

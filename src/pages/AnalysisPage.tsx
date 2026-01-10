@@ -7,7 +7,7 @@ import { HeatmapVisualization } from '@/components/analysis/HeatmapVisualization
 import { ExplanationPanel } from '@/components/analysis/ExplanationPanel';
 import { FrameTimeline } from '@/components/analysis/FrameTimeline';
 import { BlockchainVerification } from '@/components/blockchain/BlockchainVerification';
-import { useAnalysis } from '@/hooks/useAnalysis';
+import { useAnalysis, useAnchoring } from '@/hooks/useAnalysis';
 import { generateForensicReport } from '@/lib/generateForensicReport';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -24,13 +24,15 @@ import {
   AlertTriangle,
   CheckCircle,
   ArrowLeft,
-  Loader2
+  Loader2,
+  Lock
 } from 'lucide-react';
 
 export default function AnalysisPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { analysis, isLoading, error } = useAnalysis(id);
+  const { anchorAnalysis } = useAnchoring();
   const [selectedFrame] = useState(0);
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
 
@@ -42,7 +44,8 @@ export default function AnalysisPage() {
       await generateForensicReport({
         analysis,
         caseName: 'Forensic Case',
-        mediaFileName: 'Media File'
+        mediaFileName: 'Media File',
+        type: 'media'
       });
       toast.success('Report downloaded successfully');
     } catch (err) {
@@ -347,15 +350,15 @@ export default function AnalysisPage() {
                     <div
                       key={idx}
                       className={`p-3 rounded-lg border ${frame.verdict === 'AUTHENTIC'
-                          ? 'border-trust/30 bg-trust/5'
-                          : frame.verdict === 'DEEPFAKE'
-                            ? 'border-danger/30 bg-danger/5'
-                            : 'border-warning/30 bg-warning/5'
+                        ? 'border-trust/30 bg-trust/5'
+                        : frame.verdict === 'DEEPFAKE'
+                          ? 'border-danger/30 bg-danger/5'
+                          : 'border-warning/30 bg-warning/5'
                         }`}
                     >
                       <p className="text-xs font-medium">Frame {frame.frame + 1}</p>
                       <p className={`text-sm font-bold ${frame.verdict === 'AUTHENTIC' ? 'text-trust' :
-                          frame.verdict === 'DEEPFAKE' ? 'text-danger' : 'text-warning'
+                        frame.verdict === 'DEEPFAKE' ? 'text-danger' : 'text-warning'
                         }`}>
                         {frame.verdict}
                       </p>
@@ -508,12 +511,35 @@ export default function AnalysisPage() {
         </div>
 
         {/* Blockchain Verification */}
-        {analysis.blockchain_tx_id && (
+        {analysis.blockchain_tx_id ? (
           <BlockchainVerification
             hash={analysis.sha256_hash || ''}
             txId={analysis.blockchain_tx_id}
             timestamp={analysis.blockchain_verified_at ? new Date(analysis.blockchain_verified_at) : undefined}
           />
+        ) : (
+          <div className="forensic-card p-6 border-dashed border-2 border-trust/20 bg-trust/5">
+            <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+              <div className="flex items-center gap-4">
+                <div className="h-10 w-10 rounded-full bg-trust/20 flex items-center justify-center">
+                  <Lock className="h-5 w-5 text-trust" />
+                </div>
+                <div>
+                  <h4 className="font-semibold text-foreground">Immutable Blockchain Timestamping</h4>
+                  <p className="text-sm text-muted-foreground">Anchor this report's SHA-256 hash to the Polygon Amoy blockchain for legal admissibility.</p>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                className="border-trust text-trust hover:bg-trust hover:text-white"
+                onClick={() => anchorAnalysis.mutate({ analysisId: analysis.id, hash: analysis.sha256_hash || 'video-hash' })}
+                disabled={anchorAnalysis.isPending}
+              >
+                {anchorAnalysis.isPending ? <Loader2 className="animate-spin mr-2 h-4 w-4" /> : <CheckCircle className="mr-2 h-4 w-4" />}
+                Anchor to Blockchain
+              </Button>
+            </div>
+          </div>
         )}
       </div>
     </div>

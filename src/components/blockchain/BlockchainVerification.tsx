@@ -11,11 +11,11 @@ interface BlockchainVerificationProps {
   verified?: boolean;
 }
 
-export function BlockchainVerification({ 
-  hash, 
-  txId, 
+export function BlockchainVerification({
+  hash,
+  txId,
   timestamp,
-  verified = true 
+  verified = true
 }: BlockchainVerificationProps) {
   const copyToClipboard = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
@@ -87,9 +87,9 @@ export function BlockchainVerification({
                 className="h-8 w-8 shrink-0"
                 asChild
               >
-                <a 
-                  href={`https://polygonscan.com/tx/${txId}`} 
-                  target="_blank" 
+                <a
+                  href={`https://polygonscan.com/tx/${txId}`}
+                  target="_blank"
                   rel="noopener noreferrer"
                 >
                   <ExternalLink className="h-4 w-4" />
@@ -115,7 +115,7 @@ export function BlockchainVerification({
         <div className="flex items-center justify-between pt-2 border-t border-border/50">
           <span className="text-xs text-muted-foreground">Network</span>
           <Badge variant="secondary" className="text-xs">
-            Polygon PoS
+            Polygon Amoy
           </Badge>
         </div>
       </div>

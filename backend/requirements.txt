@@ -6,6 +6,7 @@ duckduckgo-search>=4.0
 requests
 beautifulsoup4
 transformers
+sentence-transformers
 torch
 pillow
 numpy
@@ -14,3 +15,4 @@ opencv-python-headless
 librosa
 torchaudio
 moviepy
+yt-dlp

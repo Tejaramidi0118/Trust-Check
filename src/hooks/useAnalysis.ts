@@ -370,3 +370,44 @@ export function useStartAnalysis() {
     isAnalyzing: startAnalysis.isPending,
   };
 }
+
+export function useAnchoring() {
+  const queryClient = useQueryClient();
+
+  const anchorAnalysis = useMutation({
+    mutationFn: async ({ analysisId, hash }: { analysisId: string; hash: string }) => {
+      // 1. Dynamic Import to avoid SSR issues with some libs
+      const { BlockchainService } = await import('@/lib/blockchain');
+
+      // 2. Perform Blockchain Transaction
+      const txHash = await BlockchainService.anchorEvidence(hash);
+
+      console.log("Anchored TX Hash:", txHash);
+
+      // 3. Update Database with TX ID
+      const { error } = await supabase
+        .from('analysis_results')
+        .update({
+          blockchain_tx_id: txHash,
+          blockchain_verified_at: new Date().toISOString()
+        })
+        .eq('id', analysisId);
+
+      if (error) throw error;
+
+      return txHash;
+    },
+    onSuccess: () => {
+      toast.success("Evidence successfully anchored to Polygon Blockchain!");
+      queryClient.invalidateQueries({ queryKey: ['analysis'] });
+    },
+    onError: (err: any) => {
+      console.error(err);
+      toast.error(err.message || "Failed to anchor evidence.");
+    }
+  });
+
+  return {
+    anchorAnalysis
+  };
+}

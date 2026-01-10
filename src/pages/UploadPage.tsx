@@ -167,9 +167,12 @@ export default function UploadPage() {
         }
       }
 
+      let lastMediaId = '';
+
       // Upload files
       for (const file of uploadedFiles) {
         const media = await uploadMedia.mutateAsync({ file, caseId });
+        lastMediaId = media.id;
 
         await logActivity.mutateAsync({
           action: 'upload_media',
@@ -184,16 +187,10 @@ export default function UploadPage() {
         // Start analysis with reference image AND Context if provided
         toast.info(`Starting analysis for ${file.name}...`);
 
-        // Pass context if available (from a new state I need to add)
-        // I'll assume I need to add 'context' to the mutation arguments in useAnalysis.ts first? 
-        // Or passed as meta? The backend expects 'context' form field.
-        // Actually, startAnalysis calls 'analyzeMedia' in useAnalysis. 
-        // I need to check useAnalysis.ts first to ensure it supports extra args.
-        // For now, I will modify the startAnalysis call here assuming I'll fix the hook.
         await startAnalysis.mutateAsync({
           mediaId: media.id,
           referenceImagePath,
-          context: analysisContext // New State Variable
+          context: analysisContext
         });
 
         await logActivity.mutateAsync({
@@ -208,7 +205,13 @@ export default function UploadPage() {
       }
 
       toast.success('All files uploaded and analyzed!');
-      navigate(`/cases/${caseId}`);
+
+      // If single file, go to direct analysis. If multiple, go to case view.
+      if (uploadedFiles.length === 1 && lastMediaId) {
+        navigate(`/analysis/${lastMediaId}`);
+      } else {
+        navigate(`/cases/${caseId}`);
+      }
     } catch (error) {
       toast.error('Error: ' + (error as Error).message);
     } finally {

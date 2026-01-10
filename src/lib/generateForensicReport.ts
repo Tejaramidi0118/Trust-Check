@@ -57,6 +57,11 @@ export async function generateForensicReport({ analysis, claimResult, caseName, 
   doc.setFont('helvetica', 'normal');
   doc.text(`Generated: ${new Date().toISOString()}`, margin, 35);
   doc.text(`Reference ID: ${analysis?.id?.slice(0, 12).toUpperCase() || 'N/A'}`, margin, 42);
+  if (analysis?.blockchain_tx_id) {
+    doc.text(`Blockchain Proof: ${analysis.blockchain_tx_id.slice(0, 16)}... (Polygon)`, margin, 49);
+    doc.text(`Timestamp: ${analysis.blockchain_verified_at || 'N/A'}`, margin, 56);
+  }
+
 
   // Header Hash
   const hash = type === 'media' ? analysis?.sha256_hash : null;

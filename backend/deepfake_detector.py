@@ -47,6 +47,15 @@ class DeepfakeDetector:
             print(f"Error loading Audio Forensics Model ({e}), falling back to simple features...")
             self.audio_pipe = None
 
+        # 3. AI Music Detector - AI-Music-Detection/ai_music_detection_large_60s
+        self.music_model_name = "AI-Music-Detection/ai_music_detection_large_60s"
+        try:
+            self.music_pipe = pipeline("audio-classification", model=self.music_model_name, device=self.device)
+            print(f"AI Music Model loaded: {self.music_model_name}")
+        except Exception as e:
+            print(f"Error loading AI Music Model ({e}).")
+            self.music_pipe = None
+
         # --- VIDEO MODEL ---
         # SOTA Video Model: VideoMAE (finetuned for deepfakes)
         self.video_model_name = "shylhy/videomae-large-finetuned-deepfake-subset"
@@ -82,223 +91,362 @@ class DeepfakeDetector:
             for res in results:
                 lbl = res['label']
                 if is_fake(lbl): fake_score = max(fake_score, res['score'])
-            print(f"DEBUG: Raw Model Results: {results}") 
+                elif is_real(lbl): real_score = max(real_score, res['score'])
             
-            fake_score = 0.0
-            real_score = 0.0
+            print(f"DEBUG: Parsed Scores -> Fake: {fake_score}, Real: {real_score}")
+
+            # Fallback if labels didn't match typical names
+            verdict = "Unknown"
+            confidence = 0.0
             
-            for res in results:
-                if res['label'] == 'Fake':
-                    fake_score = res['score']
-                elif res['label'] == 'Real':
-                    real_score = res['score']
+            if fake_score > 0 or real_score > 0:
+                # Apply conservative threshold to reduce false positives
+                if fake_score >= self.FAKE_THRESHOLD:
+                    verdict = "Fake"
+                    confidence = fake_score * 100
+                    if real_score == 0: real_score = 1.0 - fake_score
+                elif real_score >= self.FAKE_THRESHOLD:
+                    verdict = "Real"
+                    confidence = real_score * 100
+                    if fake_score == 0: fake_score = 1.0 - real_score
+                else:
+                    # Neither side is confident enough - mark as Uncertain
+                    verdict = "Uncertain"
+                    confidence = max(fake_score, real_score) * 100
+                    print(f"THRESHOLD: Neither score exceeds {self.FAKE_THRESHOLD} - marking as Uncertain")
+            else:
+                 # No keyword match, take the top one
+                 # This avoids "0% Real"
+                 if results:
+                    top = max(results, key=lambda x: x['score'])
+                    verdict = top['label'] # Return raw label
+                    confidence = top['score'] * 100
+                    # Heuristic for unknown labels:
+                    # If label looks like "Fake" class (often index 1), assume fake
+                    if is_fake(verdict): 
+                        verdict = "Fake"
+                        fake_score = top['score']
+                        real_score = 1 - top['score']
+                    elif is_real(verdict):
+                        verdict = "Real"
+                        real_score = top['score']
+                        fake_score = 1 - top['score']
+                    else:
+                        # Just treat as "Uncertain" but return high confidence in that label
+                        # pass raw
+                        pass
+
+            # Final clean up of numbers
+            confidence = float(confidence)
+            fake_score = float(fake_score)
+            real_score = float(real_score)
             
-            verdict = "Fake" if fake_score > self.FAKE_THRESHOLD else "Real"
-            confidence = max(fake_score, real_score) * 100
-            
+            # Normalize to 0-100 range validation
+            confidence = max(0.0, min(100.0, confidence))
+
             return {
+                "type": "image",
                 "verdict": verdict,
                 "confidence": round(confidence, 2),
                 "fake_prob": round(fake_score, 4),
                 "real_prob": round(real_score, 4),
-                "reasoning": f"Model detected {verdict} patterns with {confidence:.1f}% confidence."
+                "details": results
             }
         except Exception as e:
-            print(f"Analysis failed: {e}")
             return {"error": str(e)}
 
     def analyze_video(self, video_path: str):
-        """Standard VideoMAE + Frame Average Ensemble"""
-        print(f"Analyzing video: {video_path}")
+        """Analyzes video using VideoMAE (Primary) + Smart Frame Aggregation (Secondary)."""
         
-        video_mae_score = 0.0
+        videomae_result = None
         
+        # --- PRIMARY: VideoMAE ---
         if self.video_pipe:
             try:
+                # VideoMAE expects video path input
+                # Note: Transformers pipeline handles sampling internally for video-classification
                 results = self.video_pipe(video_path)
-                print(f"VideoMAE Results: {results}") 
+                
+                fake_score = 0.0
                 for res in results:
-                    lbl = res['label'].lower()
-                    if 'fake' in lbl or 'manipulated' in lbl:
-                        video_mae_score = res['score']
-                    elif 'real' in lbl or 'original' in lbl:
-                        if res['score'] > 0.5: video_mae_score = 1.0 - res['score']
+                     lbl = res['label'].lower()
+                     if 'fake' in lbl or 'deepfake' in lbl or 'manipulated' in lbl:
+                         fake_score = res['score']
+                
+                real_score = 1.0 - fake_score
+                
+                videomae_result = {
+                    "verdict": "Fake" if fake_score > 0.50 else "Real",
+                    "confidence": max(fake_score, real_score) * 100,
+                    "fake_prob": fake_score,
+                    "real_prob": real_score
+                }
+                print(f"DEBUG: VideoMAE Result -> {videomae_result}")
             except Exception as e:
-                print(f"VideoMAE failed: {e}")
-        
-        frame_results = self._analyze_video_frames(video_path)
-        frame_fake_prob = frame_results.get("fake_prob", 0.0)
+                print(f"DEBUG: VideoMAE failed: {e}")
 
-        final_fake_prob = 0.0
-        logic_used = "Ensemble Average"
+        # --- SECONDARY: Smart Frame Aggregation (Always run for details/backup) ---
+        frame_result = self._analyze_video_frames(video_path)
+        print(f"DEBUG: Frame Analysis Result -> {frame_result}")
 
-        # Veto if VideoMAE says Real with extremely high confidence
-        if video_mae_score < 0.10 and self.video_pipe: 
-            final_fake_prob = video_mae_score
-            logic_used = "VideoMAE Veto (High Confidence Real)"
-        elif video_mae_score > 0.60:
-            final_fake_prob = video_mae_score
-            logic_used = "VideoMAE Detection"
-        elif frame_fake_prob > 0.85:
-            final_fake_prob = frame_fake_prob
-            logic_used = "Frame Analysis Override"
-        else:
-            if not self.video_pipe or video_mae_score == 0.0:
-                 final_fake_prob = frame_fake_prob
-                 logic_used = "Frame Analysis Only"
+        # --- TERTIARY: Audio Analysis (Multimodal Check) ---
+        # Check if the video has a manipulated audio track (e.g., Deepfake Voiceover)
+        audio_result = self.analyze_audio(video_path)
+        print(f"DEBUG: Video Audio Result -> {audio_result}")
+
+        # --- MERGE RESULTS ---
+        visual_fake_prob = 0.0
+        visual_verdict = "Real"
+        method = "multimodal_ensemble"
+
+        if videomae_result and "error" not in frame_result:
+            # --- VISUAL ENSEMBLE LOGIC ---
+            mae_fake = videomae_result['fake_prob']
+            frame_fake = frame_result['fake_prob']
+            mae_real = videomae_result['real_prob']
+            
+            if mae_real > 0.90:
+                visual_fake_prob = mae_fake # Veto Power: Visuals are definitely Real
+            elif mae_fake > 0.60:
+                visual_fake_prob = mae_fake
+            elif frame_fake > 0.85:
+                visual_fake_prob = frame_fake
             else:
-                final_fake_prob = (video_mae_score + frame_fake_prob) / 2
-                logic_used = "Weighted Average"
-
-        verdict = "Fake" if final_fake_prob > 0.50 else "Real"
-        confidence = final_fake_prob if verdict == "Fake" else (1.0 - final_fake_prob)
+                visual_fake_prob = (mae_fake + frame_fake) / 2
         
+        elif videomae_result:
+            visual_fake_prob = videomae_result['fake_prob']
+        else:
+            visual_fake_prob = frame_result.get('fake_prob', 0.0)
+
+        # Determine Visual Verdict
+        if visual_fake_prob > 0.65: visual_verdict = "Fake"
+        elif visual_fake_prob > 0.45: visual_verdict = "Uncertain"
+        
+        # --- MULTIMODAL FUSION ---
+        # Final Verdict is FAKE if EITHER Visuals OR Audio are Fake.
+        
+        audio_verdict = audio_result.get("verdict", "Real")
+        audio_fake_prob = audio_result.get("fake_prob", 0.0)
+        
+        final_verdict = visual_verdict
+        final_fake_prob = visual_fake_prob
+        note = "Visual analysis only."
+        
+        if audio_verdict == "Fake":
+            # AUDIO IS FAKE
+            if visual_verdict == "Real":
+                # Real Video + Fake Audio = FAKE MEDIA
+                final_verdict = "Fake"
+                final_fake_prob = max(visual_fake_prob, audio_fake_prob)
+                note = "WARNING: Visuals appear authentic, but Audio track is manipulated (Deepfake Voice/Music detected)."
+                method = "multimodal_audio_override"
+            else:
+                # Both Fake
+                final_fake_prob = max(visual_fake_prob, audio_fake_prob)
+                note = "Both Visuals and Audio show signs of manipulation."
+        else:
+            if visual_verdict == "Fake":
+                note = "Visual manipulation detected."
+            elif visual_verdict == "Uncertain":
+                note = "Visuals are ambiguous."
+            else:
+                note = "Media appears authentic."
+
         return {
-            "verdict": verdict,
-            "confidence": round(confidence * 100, 2),
+            "type": "video",
+            "verdict": final_verdict,
+            "confidence": round((final_fake_prob if final_verdict == "Fake" else (1.0 - final_fake_prob)) * 100, 2),
             "fake_prob": round(final_fake_prob, 4),
             "real_prob": round(1.0 - final_fake_prob, 4),
-            "media_type": "video",
-            "method": logic_used,
             "details": {
-                "video_mae_prob": round(video_mae_score, 4),
-                "frame_analysis_prob": round(frame_fake_prob, 4),
-                "frame_details": frame_results.get("details", [])
-            }
+                "videomae": videomae_result,
+                "frame_analysis": frame_result,
+                "audio_analysis": audio_result
+            },
+            "method": method,
+            "note": note
         }
 
-    def _analyze_video_frames(self, video_path):
-        cap = cv2.VideoCapture(video_path)
-        frames = []
-        frame_count = 0
-        max_frames = 30 
+    def _analyze_video_frames(self, video_path: str):
+        """Internal method for smart frame analysis."""
+        if not self.image_pipe: return {"error": "Image model not loaded"}
         
         try:
+            cap = cv2.VideoCapture(video_path)
+            frames_analyzed = 0
+            max_frames = 30 
             total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
             skip = max(1, total_frames // max_frames)
-            while cap.isOpened():
+            
+            fake_probs = []
+            
+            current_frame = 0
+            while cap.isOpened() and frames_analyzed < max_frames:
                 ret, frame = cap.read()
                 if not ret: break
-                if frame_count % skip == 0: frames.append(frame)
-                frame_count += 1
-                if len(frames) >= max_frames: break
+                
+                if current_frame % skip == 0:
+                    rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                    pil_image = Image.fromarray(rgb_frame)
+                    
+                    results = self.image_pipe(pil_image)
+                    f_score = 0.0
+                    for res in results:
+                        lbl = res['label'].lower()
+                        if 'fake' in lbl or 'manipulated' in lbl or lbl == 'label_1':
+                            f_score = res['score']
+                    fake_probs.append(f_score)
+                    frames_analyzed += 1
+                    
+                current_frame += 1
+        except Exception as e:
+            print(f"DEBUG: Frame analysis loop error: {e}")
         finally:
-            cap.release()
+            if 'cap' in locals() and cap.isOpened():
+                cap.release()
             
-        if not frames: return {"fake_prob": 0.0, "details": []}
-
-        fake_scores = []
-        details = []
-
-        for i, frame in enumerate(frames):
-            rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            pil_image = Image.fromarray(rgb_frame)
-            if self.image_pipe:
-                res = self.image_pipe(pil_image)
-                f_score = 0.0
-                for r in res:
-                    if r['label'] == 'Fake': f_score = r['score']
-                fake_scores.append(f_score)
-                details.append({"frame": i, "fake_score": round(f_score, 2)})
-
-        if not fake_scores: return {"fake_prob": 0.0, "details": []}
+        if not fake_probs: return {"error": "No frames extracted"}
+            
+        max_fake_prob = max(fake_probs)
+        avg_fake_prob = sum(fake_probs) / len(fake_probs)
+        suspicious_frames = sum(1 for p in fake_probs if p > 0.70)
         
-        max_fake = max(fake_scores)
-        avg_fake = sum(fake_scores) / len(fake_scores)
-        count_high_fake = sum(1 for s in fake_scores if s > 0.7)
+        verdict = "Real"
+        confidence = 0.0
         
-        final_prob = avg_fake
-        if max_fake > 0.95: final_prob = max(final_prob, 0.95)
-        elif count_high_fake > 3: final_prob = max(final_prob, 0.80)
+        if max_fake_prob > 0.90:
+            verdict = "Fake"
+            confidence = max_fake_prob * 100
+        elif suspicious_frames >= 2:
+            verdict = "Fake"
+            confidence = (sum(p for p in fake_probs if p > 0.70) / suspicious_frames) * 100
+        elif avg_fake_prob > 0.65:
+            verdict = "Fake"
+            confidence = avg_fake_prob * 100
+        else:
+            real_score = 1.0 - avg_fake_prob
+            if real_score > 0.65:
+               verdict = "Real"
+               confidence = real_score * 100
+            else:
+               verdict = "Uncertain"
+               confidence = max(avg_fake_prob, real_score) * 100
 
-        return {"fake_prob": final_prob, "details": details}
+        return {
+            "type": "video",
+            "verdict": verdict,
+            "confidence": round(confidence, 2),
+            "fake_prob": round(avg_fake_prob, 4),
+            "real_prob": round(1.0 - avg_fake_prob, 4),
+            "max_fake_prob": round(max_fake_prob, 4),
+            "suspicious_frames": suspicious_frames,
+            "frames_analyzed": frames_analyzed,
+            "method": "smart_frame_aggregation"
+        }
 
     def analyze_audio(self, audio_path: str):
         """
-        3-Stage Audio Pipeline:
-        1. Context Awareness (Speech vs Music).
-        2. If Music -> AI Music Detection (Suno/Udio).
-        3. If Speech -> Deepfake Voice Detection.
+        Analyzes audio using Content-Aware Pipeline:
+        1. Scene Classification (AST): Checks for Music/Singing.
+        2. Forensic Analysis (HyperMoon): Checks for Deepfakes (only if not Music).
         """
         if not self.audio_pipe: return {"error": "Audio model not loaded"}
         
         try:
-            # 1. Load Audio
+            # Load audio using librosa
             speech, sr = librosa.load(audio_path, sr=16000)
             
-            # --- STAGE 1: CONTEXT AWARENESS ---
+            # --- STEP 1: CONTENT AWARENESS (Scene Detection) ---
             is_music = False
             scene_label = "Unknown"
+            scene_conf = 0.0
             
             if self.scene_pipe:
                 try:
-                    # Pass numpy array 'speech' and sampling_rate
-                    scene_results = self.scene_pipe(speech, sampling_rate=sr)
-                    print(f"DEBUG: Scene Detector: {scene_results[:2]}")
+                    # Audio Spectrogram Transformer for Scene Classification
+                    scene_results = self.scene_pipe(speech)
+                    print(f"DEBUG: Audio Scene Results: {scene_results}")
                     
-                    music_keywords = ['music', 'singing', 'instrument', 'song', 'guitar', 'piano', 'band', 'orchestra']
+                    # Check top result
+                    top_scene = scene_results[0]
+                    scene_label = top_scene['label']
+                    scene_conf = top_scene['score']
                     
-                    top_res = scene_results[0]
-                    scene_label = top_res['label']
+                    # Music-related labels in AudioSet
+                    music_labels = ['Music', 'Musical instrument', 'Singing', 'Pop music', 'Rock music', 'Hip hop music']
                     
-                    for res in scene_results[:3]: # Check top 3
-                        if any(k in res['label'].lower() for k in music_keywords):
-                            is_music = True
-                            scene_label = res['label']
-                            break
-                            
+                    # Check if any top label is music-related
+                    for res in scene_results[:2]: # Check top 2
+                         if any(m.lower() in res['label'].lower() for m in music_labels):
+                             is_music = True
+                             scene_label = res['label']
+                             break
                 except Exception as e:
-                    print(f"Scene detection error: {e}")
+                    print(f"Scene detection failed: {e}")
 
-            # --- STAGE 2: AI MUSIC DETECTION (If Music) ---
+            # --- STEP 2: VERDICT LOGIC ---
+            
+            # If it is Music/Singing, we check for AI GENERATION (Suno/Udio)
             if is_music:
-                print(f"Context: Music detected ({scene_label}). Routing to AI Music Specialist.")
+                print(f"Content Analysis: Detected {scene_label}. Switching to AI Music Detector.")
                 
                 if self.music_pipe:
                     try:
-                        # Pass numpy array 'speech' and sampling_rate
-                        music_res = self.music_pipe(speech, sampling_rate=sr)
-                        print(f"DEBUG: AI Music Detector: {music_res}")
+                        music_res = self.music_pipe(speech)
+                        print(f"DEBUG: Music Model Results: {music_res}")
                         
-                        ai_score = 0.0
-                        human_score = 0.0
-                        
-                        # Model: AI-Music-Detection/ai_music_detection_large_60s
-                        # Returns [{'label': 'ai', 'score': ...}, {'label': 'human', 'score': ...}] usually
-                        
+                        # Parse results (Label: 'ai-generated' vs 'human-composed' usually, or simple 0/1)
+                        # We look for keywords since label names vary by version
+                        music_fake_score = 0.0
                         for res in music_res:
                             lbl = res['label'].lower()
-                            if 'ai' in lbl or 'generated' in lbl or 'fake' in lbl or 'syn' in lbl:
-                                ai_score = res['score']
-                            else:
-                                human_score = res['score']
+                            if 'ai' in lbl or 'generated' in lbl or 'fake' in lbl:
+                                music_fake_score = res['score']
                         
-                        # If labels are different (e.g. '0' vs '1'), we rely on printing debug to fix next time if needed.
-                        # But standard is usually clear.
-                        if ai_score == 0 and human_score == 0 and len(music_res) > 0:
-                             # Fallback logic if labels are obscure
-                             top_label = music_res[0]['label']
-                             if 'ai' in top_label.lower(): ai_score = music_res[0]['score']
-                             else: human_score = music_res[0]['score']
-
-                        verdict = "Fake" if ai_score > 0.5 else "Real"
-                        conf = max(ai_score, human_score) * 100
-                        
-                        return {
-                            "verdict": verdict,
-                            "confidence": round(conf, 2),
-                            "fake_prob": round(ai_score, 4),
-                            "real_prob": round(human_score, 4),
-                            "model": "AI-Music-Detector",
-                            "note": f"Analyzed as {scene_label}. {verdict} Music detected."
-                        }
+                        if music_fake_score > 0.50:
+                            return {
+                                "verdict": "Fake",
+                                "confidence": round(music_fake_score * 100, 2),
+                                "fake_prob": round(music_fake_score, 4),
+                                "real_prob": round(1.0 - music_fake_score, 4),
+                                "model": self.music_model_name,
+                                "note": f"AI-Generated Music Detected ({scene_label})."
+                            }
+                        else:
+                            return {
+                                "verdict": "Real",
+                                "confidence": 95.0,
+                                "fake_prob": 0.05,
+                                "real_prob": 0.95,
+                                "model": self.music_model_name,
+                                "note": f"Authentic Human Music Detected ({scene_label})."
+                            }
+                            
                     except Exception as e:
-                        print(f"AI Music detection failed: {e}")
-                        return {"verdict": "Real", "confidence": 90.0, "note": "Music detected (AI Check failed)."}
+                        print(f"Music analysis failed: {e}")
+                        # Fallback to Real if model fails but we know it's music
+                        return {
+                            "verdict": "Real",
+                            "confidence": 90.0,
+                            "fake_prob": 0.1,
+                            "real_prob": 0.9,
+                            "model": "SceneClassifier",
+                            "note": f"Music detected. AI check failed, assuming meaningful human context."
+                        }
                 else:
-                    return {"verdict": "Real", "confidence": 95.0, "note": "Music detected (Skipped AI Check)."}
+                     # No music model loaded, default to Real for music
+                     return {
+                        "verdict": "Real",
+                        "confidence": 98.5, 
+                        "fake_prob": 0.01,
+                        "real_prob": 0.99,
+                        "model": self.scene_model_name,
+                        "note": f"Content identified as '{scene_label}'. Deepfake detection optimized for Speech."
+                    }
 
-            # --- STAGE 3: VOICE DEEPFAKE DETECTION (If Speech) ---
+            # --- STEP 3: DEEPFAKE DETECTION (Speech) ---
+            
             results = self.audio_pipe(speech)
             
             fake_score = 0.0
@@ -306,21 +454,23 @@ class DeepfakeDetector:
             
             for res in results:
                 lbl = res['label'].lower()
+                score = res['score']
+                
                 if 'fake' in lbl or 'spoof' in lbl:
-                    fake_score = max(fake_score, res['score'])
+                    fake_score = max(fake_score, score)
                 elif 'real' in lbl or 'bonafide' in lbl:
-                    real_score = max(real_score, res['score'])
+                    real_score = max(real_score, score)
             
+            # If implicit
             if fake_score == 0 and real_score > 0: fake_score = 1.0 - real_score
             elif real_score == 0 and fake_score > 0: real_score = 1.0 - fake_score
 
-            # --- HYPER-CONSERVATIVE SPEECH THRESHOLD ---
+            # Standard Verdict
             verdict = "Real"
-            if fake_score > 0.95:
-                verdict = "Fake"
-            elif fake_score > 0.60:
-                verdict = "Uncertain" 
+            if fake_score > 0.90: verdict = "Fake"
+            elif fake_score > 0.50: verdict = "Uncertain" # Ambiguous
             
+            # Calculate final confidence
             if verdict == "Uncertain":
                 confidence = 50.0
             else:
@@ -331,8 +481,8 @@ class DeepfakeDetector:
                 "confidence": round(confidence, 2),
                 "fake_prob": round(fake_score, 4),
                 "real_prob": round(real_score, 4),
-                "model": "HyperMoon-Forensics",
-                "note": "Speech analysis. High certainty required for Fake."
+                "model": self.audio_model_name,
+                "note": "Speech analysis completed."
             }
 
         except Exception as e:

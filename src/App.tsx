@@ -17,7 +17,7 @@ import AnalysisListPage from "./pages/AnalysisListPage";
 import ReportsPage from "./pages/ReportsPage";
 import BlockchainPage from "./pages/BlockchainPage";
 import SettingsPage from "./pages/SettingsPage";
-import ClaimVerificationPage from "./pages/ClaimVerificationPage";
+import ClaimVerifierPage from "./pages/ClaimVerifierPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -77,9 +77,9 @@ const App = () => (
                 <AppLayout><SettingsPage /></AppLayout>
               </ProtectedRoute>
             } />
-            <Route path="/verify" element={
+            <Route path="/verify-claim" element={
               <ProtectedRoute>
-                <AppLayout><ClaimVerificationPage /></AppLayout>
+                <AppLayout><ClaimVerifierPage /></AppLayout>
               </ProtectedRoute>
             } />
             <Route path="*" element={<NotFound />} />

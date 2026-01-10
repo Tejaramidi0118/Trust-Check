@@ -21,7 +21,7 @@ const navItems = [
   { icon: FolderOpen, label: 'Cases', path: '/cases' },
   { icon: Upload, label: 'Upload', path: '/upload' },
   { icon: FileSearch, label: 'Analysis', path: '/analysis' },
-  { icon: CheckCircle, label: 'Claim Verifier', path: '/verify' },
+  { icon: CheckCircle, label: 'Claim Verifier', path: '/verify-claim' },
   { icon: Fingerprint, label: 'Reports', path: '/reports' },
   { icon: Blocks, label: 'Blockchain', path: '/blockchain' },
   { icon: Settings, label: 'Settings', path: '/settings' },

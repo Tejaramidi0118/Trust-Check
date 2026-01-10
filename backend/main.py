@@ -181,5 +181,42 @@ async def analyze_audio_endpoint(file: UploadFile = File(...)):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+from media_downloader import MediaDownloader
+
+# Initialize Downloader
+downloader = MediaDownloader()
+
+@app.post("/analyze/link")
+def analyze_link_endpoint(url: str = Form(...)): # Accept URL as Form data
+    try:
+        print(f"Received Link Request: {url}")
+        
+        # 1. Download Video
+        try:
+            filepath = downloader.download_video(url)
+            if not filepath:
+                raise HTTPException(status_code=400, detail="Failed to download video from link")
+        except Exception as e:
+             raise HTTPException(status_code=400, detail=f"Download Error: {str(e)}")
+             
+        # 2. Analyze
+        try:
+            # Determine type? Assuming video for now as most links are video
+            # TODO: Add logic to check if it's an image link
+            result = detector.analyze_video(filepath)
+            
+            # 3. Cleanup
+            downloader.cleanup(filepath)
+            
+            return result
+            
+        except Exception as e:
+            downloader.cleanup(filepath)
+            raise e
+
+    except Exception as e:
+        print(f"Link Analysis Failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)

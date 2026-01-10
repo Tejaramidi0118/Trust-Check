@@ -205,12 +205,13 @@ class DeepfakeDetector:
             frame_fake = frame_result['fake_prob']
             mae_real = videomae_result['real_prob']
             
-            if mae_real > 0.90:
-                visual_fake_prob = mae_fake # Veto Power: Visuals are definitely Real
-            elif mae_fake > 0.60:
-                visual_fake_prob = mae_fake
-            elif frame_fake > 0.85:
-                visual_fake_prob = frame_fake
+            if mae_real > 0.95:
+                # Higher bar for VideoMAE Veto
+                visual_fake_prob = mae_fake 
+            elif frame_fake > 0.75:
+                # Trust Frame Analysis if it finds consistent artifacts
+                # Frame analysis is often better at spotting Face Swaps
+                visual_fake_prob = max(mae_fake, frame_fake)
             else:
                 visual_fake_prob = (mae_fake + frame_fake) / 2
         
@@ -354,9 +355,27 @@ class DeepfakeDetector:
         if not self.audio_pipe: return {"error": "Audio model not loaded"}
         
         try:
-            # Load audio using librosa
-            speech, sr = librosa.load(audio_path, sr=16000)
+            # FIX: Extract audio to a temporary WAV file first using pydub/ffmpeg
+            # librosa often fails on MP4 audio streams directly
+            import tempfile
+            from pydub import AudioSegment
             
+            # Create temp wav path
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp_wav:
+                wav_path = tmp_wav.name
+                
+            try:
+                # Convert
+                audio = AudioSegment.from_file(audio_path)
+                audio.export(wav_path, format="wav")
+                
+                # Load converted wav
+                speech, sr = librosa.load(wav_path, sr=16000)
+            finally:
+                if os.path.exists(wav_path):
+                     try: os.remove(wav_path)
+                     except: pass
+
             # --- STEP 1: CONTENT AWARENESS (Scene Detection) ---
             is_music = False
             scene_label = "Unknown"

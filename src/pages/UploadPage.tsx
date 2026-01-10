@@ -23,18 +23,23 @@ export default function UploadPage() {
   const { uploadMedia } = useMediaFiles();
   const { startAnalysis } = useStartAnalysis();
   const { logActivity } = useActivityLogs();
-  
+
   const [selectedCase, setSelectedCase] = useState<string>('');
   const [newCaseName, setNewCaseName] = useState('');
   const [newCaseDescription, setNewCaseDescription] = useState('');
   const [createNew, setCreateNew] = useState(false);
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  
+
+  // Link Analysis State
+  const [linkUrl, setLinkUrl] = useState('');
+  const [isAnalyzingLink, setIsAnalyzingLink] = useState(false);
+  const [linkResult, setLinkResult] = useState<any>(null);
+
   // Reference image for comparison
   const [referenceImage, setReferenceImage] = useState<File | null>(null);
   const [referencePreview, setReferencePreview] = useState<string | null>(null);
-  
+
   const [analysisOptions, setAnalysisOptions] = useState({
     visual: true,
     audio: true,
@@ -42,6 +47,35 @@ export default function UploadPage() {
     contextual: false,
     useReference: false,
   });
+
+  const handleLinkAnalyze = async () => {
+    if (!linkUrl) return;
+    setIsAnalyzingLink(true);
+    setLinkResult(null);
+    try {
+      const formData = new FormData();
+      formData.append('url', linkUrl);
+
+      const response = await fetch('http://localhost:8000/analyze/link', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.detail || 'Analysis failed');
+      }
+
+      const data = await response.json();
+      setLinkResult(data);
+      toast.success(`Analysis Complete: ${data.verdict}`);
+
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally {
+      setIsAnalyzingLink(false);
+    }
+  };
 
   const handleFilesUploaded = (files: File[]) => {
     setUploadedFiles(prev => [...prev, ...files]);
@@ -116,11 +150,11 @@ export default function UploadPage() {
       if (referenceImage && analysisOptions.useReference && user) {
         const refFileName = `${Date.now()}-ref-${referenceImage.name}`;
         const refPath = `${user.id}/${caseId}/${refFileName}`;
-        
+
         const { error: refError } = await supabase.storage
           .from('media-files')
           .upload(refPath, referenceImage);
-        
+
         if (refError) {
           console.error('Failed to upload reference image:', refError);
           toast.error('Failed to upload reference image');
@@ -146,7 +180,7 @@ export default function UploadPage() {
 
         // Start analysis with reference image if provided
         toast.info(`Starting analysis for ${file.name}...`);
-        await startAnalysis.mutateAsync({ 
+        await startAnalysis.mutateAsync({
           mediaId: media.id,
           referenceImagePath, // Pass reference for comparison
         });
@@ -173,8 +207,8 @@ export default function UploadPage() {
 
   return (
     <div className="min-h-screen">
-      <Header 
-        title="Upload Media" 
+      <Header
+        title="Upload Media"
         subtitle="Submit files for forensic analysis"
       />
 
@@ -182,7 +216,7 @@ export default function UploadPage() {
         {/* Case Selection */}
         <div className="forensic-card p-6">
           <h3 className="font-semibold text-foreground mb-4">Select or Create Case</h3>
-          
+
           <div className="space-y-4">
             {!createNew ? (
               <>
@@ -208,8 +242,8 @@ export default function UploadPage() {
                   <div className="h-px flex-1 bg-border" />
                 </div>
 
-                <Button 
-                  variant="outline" 
+                <Button
+                  variant="outline"
                   className="w-full"
                   onClick={() => {
                     setCreateNew(true);
@@ -241,8 +275,8 @@ export default function UploadPage() {
                   />
                 </div>
 
-                <Button 
-                  variant="ghost" 
+                <Button
+                  variant="ghost"
                   size="sm"
                   onClick={() => setCreateNew(false)}
                 >
@@ -262,13 +296,13 @@ export default function UploadPage() {
           <p className="text-sm text-muted-foreground mb-4">
             Upload a known real image of the person for comparison. This significantly improves fake detection accuracy.
           </p>
-          
+
           {!referenceImage ? (
             <label className="flex flex-col items-center justify-center p-8 border-2 border-dashed border-border rounded-lg cursor-pointer hover:border-primary/50 transition-colors">
               <Upload className="h-8 w-8 text-muted-foreground mb-2" />
               <span className="text-sm text-muted-foreground">Click to upload reference image</span>
-              <input 
-                type="file" 
+              <input
+                type="file"
                 accept="image/*"
                 className="hidden"
                 onChange={handleReferenceUpload}
@@ -276,9 +310,9 @@ export default function UploadPage() {
             </label>
           ) : (
             <div className="relative inline-block">
-              <img 
-                src={referencePreview || ''} 
-                alt="Reference" 
+              <img
+                src={referencePreview || ''}
+                alt="Reference"
                 className="w-40 h-40 object-cover rounded-lg border border-border"
               />
               <button
@@ -299,19 +333,69 @@ export default function UploadPage() {
         <div className="forensic-card p-6">
           <h3 className="font-semibold text-foreground mb-4">Upload Media to Analyze</h3>
           <MediaUploader onUpload={handleFilesUploaded} />
+
+          <div className="flex items-center gap-4 my-4">
+            <div className="h-px flex-1 bg-border" />
+            <span className="text-sm text-muted-foreground">OR Analyze from Link</span>
+            <div className="h-px flex-1 bg-border" />
+          </div>
+
+          <div className="space-y-4">
+            <div className="flex gap-2">
+              <Input
+                placeholder="Paste Instagram, YouTube, X, or TikTok link..."
+                value={linkUrl}
+                onChange={(e) => setLinkUrl(e.target.value)}
+                className="flex-1 bg-background"
+              />
+              <Button
+                variant="outline"
+                onClick={handleLinkAnalyze}
+                disabled={isAnalyzingLink || !linkUrl}
+                className="min-w-[120px]"
+              >
+                {isAnalyzingLink ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
+                Fetch & Check
+              </Button>
+            </div>
+
+            {linkResult && (
+              <div className="p-4 rounded-lg border border-border bg-card/50 animate-fade-in">
+                <div className="flex justify-between items-start mb-2">
+                  <h4 className="font-semibold">Analysis Result</h4>
+                  <Button variant="ghost" size="sm" onClick={() => setLinkResult(null)}><X className="h-4 w-4" /></Button>
+                </div>
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Verdict:</span>
+                    <span className={`font-bold ${linkResult.verdict === 'Fake' ? 'text-red-500' : 'text-green-500'}`}>
+                      {linkResult.verdict}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Confidence:</span>
+                    <span className="font-medium">{linkResult.confidence.toFixed(1)}%</span>
+                  </div>
+                  <div className="mt-2 text-xs text-muted-foreground bg-muted p-2 rounded">
+                    {JSON.stringify(linkResult.media_analysis?.details || {}, null, 2)}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Analysis Options */}
         <div className="forensic-card p-6">
           <h3 className="font-semibold text-foreground mb-4">Analysis Options</h3>
-          
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <label className="flex items-start gap-3 p-4 rounded-lg border border-border hover:border-primary/50 cursor-pointer transition-colors">
-              <input 
-                type="checkbox" 
+              <input
+                type="checkbox"
                 checked={analysisOptions.visual}
                 onChange={(e) => setAnalysisOptions(prev => ({ ...prev, visual: e.target.checked }))}
-                className="mt-1 accent-primary" 
+                className="mt-1 accent-primary"
               />
               <div>
                 <p className="font-medium text-foreground">Visual Forensics</p>
@@ -320,11 +404,11 @@ export default function UploadPage() {
             </label>
 
             <label className="flex items-start gap-3 p-4 rounded-lg border border-border hover:border-primary/50 cursor-pointer transition-colors">
-              <input 
-                type="checkbox" 
+              <input
+                type="checkbox"
                 checked={analysisOptions.audio}
                 onChange={(e) => setAnalysisOptions(prev => ({ ...prev, audio: e.target.checked }))}
-                className="mt-1 accent-primary" 
+                className="mt-1 accent-primary"
               />
               <div>
                 <p className="font-medium text-foreground">Audio Forensics</p>
@@ -333,11 +417,11 @@ export default function UploadPage() {
             </label>
 
             <label className="flex items-start gap-3 p-4 rounded-lg border border-border hover:border-primary/50 cursor-pointer transition-colors">
-              <input 
-                type="checkbox" 
+              <input
+                type="checkbox"
                 checked={analysisOptions.metadata}
                 onChange={(e) => setAnalysisOptions(prev => ({ ...prev, metadata: e.target.checked }))}
-                className="mt-1 accent-primary" 
+                className="mt-1 accent-primary"
               />
               <div>
                 <p className="font-medium text-foreground">Metadata Analysis</p>
@@ -346,11 +430,11 @@ export default function UploadPage() {
             </label>
 
             <label className="flex items-start gap-3 p-4 rounded-lg border border-border hover:border-primary/50 cursor-pointer transition-colors">
-              <input 
-                type="checkbox" 
+              <input
+                type="checkbox"
                 checked={analysisOptions.contextual}
                 onChange={(e) => setAnalysisOptions(prev => ({ ...prev, contextual: e.target.checked }))}
-                className="mt-1 accent-primary" 
+                className="mt-1 accent-primary"
               />
               <div>
                 <p className="font-medium text-foreground">Contextual Verification</p>
@@ -361,9 +445,9 @@ export default function UploadPage() {
         </div>
 
         {/* Submit Button */}
-        <Button 
-          variant="forensic" 
-          size="xl" 
+        <Button
+          variant="forensic"
+          size="xl"
           className="w-full"
           onClick={handleSubmit}
           disabled={isSubmitting || uploadedFiles.length === 0}

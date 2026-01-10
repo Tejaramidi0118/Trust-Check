@@ -41,7 +41,12 @@ class MediaDownloader:
                 # Verify file exists
                 if os.path.exists(filename):
                     print(f"Download successful: {filename}")
-                    return os.path.abspath(filename)
+                    return {
+                        "path": os.path.abspath(filename),
+                        "title": info.get('title', 'Unknown Title'),
+                        "description": info.get('description', ''),
+                        "uploader": info.get('uploader', 'Unknown Source')
+                    }
                 return None
                 
         except Exception as e:

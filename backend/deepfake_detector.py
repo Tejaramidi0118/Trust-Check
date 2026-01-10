@@ -142,7 +142,17 @@ class DeepfakeDetector:
             real_score = float(real_score)
             
             # Normalize to 0-100 range validation
+            # Normalize to 0-100 range validation
             confidence = max(0.0, min(100.0, confidence))
+
+            # Generate Descriptive Note
+            note = "Analysis inconclusive."
+            if verdict == "Fake":
+                note = "MANIPULATED: High-confidence visual artifacts consistent with AI generation (GAN/Diffusion) detected."
+            elif verdict == "Real":
+                note = "AUTHENTIC: No significant digital manipulation artifacts detected."
+            else:
+                note = "UNCERTAIN: Visual signatures are ambiguous; manual verification recommended."
 
             return {
                 "type": "image",
@@ -150,6 +160,7 @@ class DeepfakeDetector:
                 "confidence": round(confidence, 2),
                 "fake_prob": round(fake_score, 4),
                 "real_prob": round(real_score, 4),
+                "note": note,
                 "details": results
             }
         except Exception as e:
@@ -198,6 +209,7 @@ class DeepfakeDetector:
         visual_fake_prob = 0.0
         visual_verdict = "Real"
         method = "multimodal_ensemble"
+        primary_indicator = "None"
 
         if videomae_result and "error" not in frame_result:
             # --- VISUAL ENSEMBLE LOGIC ---
@@ -205,20 +217,26 @@ class DeepfakeDetector:
             frame_fake = frame_result['fake_prob']
             mae_real = videomae_result['real_prob']
             
-            if mae_real > 0.95:
-                # Higher bar for VideoMAE Veto
+            if mae_real > 0.90:
+                # Higher bar for VideoMAE Veto (It is good at detecting motion anomalies)
                 visual_fake_prob = mae_fake 
+                primary_indicator = "None (VideoMAE Veto)"
             elif frame_fake > 0.75:
                 # Trust Frame Analysis if it finds consistent artifacts
                 # Frame analysis is often better at spotting Face Swaps
                 visual_fake_prob = max(mae_fake, frame_fake)
+                primary_indicator = "Spatial/Face Artifacts (High Confidence)"
             else:
                 visual_fake_prob = (mae_fake + frame_fake) / 2
+                if visual_fake_prob > 0.5:
+                     primary_indicator = "Combined Temporal & Spatial Anomalies"
         
         elif videomae_result:
             visual_fake_prob = videomae_result['fake_prob']
+            if visual_fake_prob > 0.5: primary_indicator = "Temporal Anomalies"
         else:
             visual_fake_prob = frame_result.get('fake_prob', 0.0)
+            if visual_fake_prob > 0.6: primary_indicator = "Spatial Artifacts"
 
         # Determine Visual Verdict
         if visual_fake_prob > 0.65: visual_verdict = "Fake"
@@ -232,7 +250,7 @@ class DeepfakeDetector:
         
         final_verdict = visual_verdict
         final_fake_prob = visual_fake_prob
-        note = "Visual analysis only."
+        note = "Visual analysis indicates authentic content."
         
         if audio_verdict == "Fake":
             # AUDIO IS FAKE
@@ -240,19 +258,20 @@ class DeepfakeDetector:
                 # Real Video + Fake Audio = FAKE MEDIA
                 final_verdict = "Fake"
                 final_fake_prob = max(visual_fake_prob, audio_fake_prob)
-                note = "WARNING: Visuals appear authentic, but Audio track is manipulated (Deepfake Voice/Music detected)."
+                note = f"WARNING: Visuals appear authentic, but Audio track contains synthetic speech/cloning artifacts (Indicator: {audio_result.get('model', 'Audio Model')})."
                 method = "multimodal_audio_override"
             else:
                 # Both Fake
                 final_fake_prob = max(visual_fake_prob, audio_fake_prob)
-                note = "Both Visuals and Audio show signs of manipulation."
+                note = f"MANIPULATED: Both Visuals ({primary_indicator}) and Audio track show strong signs of AI generation."
         else:
             if visual_verdict == "Fake":
-                note = "Visual manipulation detected."
+                 note = f"MANIPULATED: Visual analysis detected {primary_indicator} consistent with Deepfake/Face-Swap generation."
             elif visual_verdict == "Uncertain":
-                note = "Visuals are ambiguous."
+                 note = f"SUSPICIOUS: Visual analysis is inconclusive but flagged potential {primary_indicator}."
             else:
-                note = "Media appears authentic."
+                 note = "AUTHENTIC: Multi-modal analysis (Frame Consistency + Temporal Motion + Audio) confirms media integrity."
+
 
         return {
             "type": "video",

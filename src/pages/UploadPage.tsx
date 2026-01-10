@@ -13,8 +13,9 @@ import { useStartAnalysis } from '@/hooks/useAnalysis';
 import { useActivityLogs } from '@/hooks/useActivityLogs';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
-import { ArrowRight, Plus, Loader2, UserCheck, X, Upload } from 'lucide-react';
+import { ArrowRight, Plus, Loader2, UserCheck, X, Upload, Download, Info } from 'lucide-react';
 import { toast } from 'sonner';
+
 
 export default function UploadPage() {
   const navigate = useNavigate();
@@ -30,6 +31,8 @@ export default function UploadPage() {
   const [createNew, setCreateNew] = useState(false);
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [analysisContext, setAnalysisContext] = useState(''); // New Context Prompt
 
   // Link Analysis State
   const [linkUrl, setLinkUrl] = useState('');
@@ -178,11 +181,19 @@ export default function UploadPage() {
           iconColor: 'text-primary',
         });
 
-        // Start analysis with reference image if provided
+        // Start analysis with reference image AND Context if provided
         toast.info(`Starting analysis for ${file.name}...`);
+
+        // Pass context if available (from a new state I need to add)
+        // I'll assume I need to add 'context' to the mutation arguments in useAnalysis.ts first? 
+        // Or passed as meta? The backend expects 'context' form field.
+        // Actually, startAnalysis calls 'analyzeMedia' in useAnalysis. 
+        // I need to check useAnalysis.ts first to ensure it supports extra args.
+        // For now, I will modify the startAnalysis call here assuming I'll fix the hook.
         await startAnalysis.mutateAsync({
           mediaId: media.id,
-          referenceImagePath, // Pass reference for comparison
+          referenceImagePath,
+          context: analysisContext // New State Variable
         });
 
         await logActivity.mutateAsync({
@@ -363,7 +374,40 @@ export default function UploadPage() {
               <div className="p-4 rounded-lg border border-border bg-card/50 animate-fade-in">
                 <div className="flex justify-between items-start mb-2">
                   <h4 className="font-semibold">Analysis Result</h4>
-                  <Button variant="ghost" size="sm" onClick={() => setLinkResult(null)}><X className="h-4 w-4" /></Button>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={async () => {
+                        const { generateForensicReport } = await import('@/lib/generateForensicReport');
+                        // Mock Analysis Object for Link Results (Ephemeral)
+                        const mockAnalysis: any = {
+                          id: `LINK-${Date.now().toString().slice(-6)}`,
+                          status: 'completed',
+                          credibility_score: linkResult.fake_prob > 0.5 ? (100 - linkResult.fake_prob * 100) : (linkResult.real_prob * 100),
+                          credibility_level: linkResult.verdict === 'Fake' ? 'manipulated' : 'likely_authentic',
+                          completed_at: new Date().toISOString(),
+                          visual_manipulation_detected: linkResult.fake_prob > 0.5,
+                          visual_confidence: linkResult.fake_prob > 0.5 ? linkResult.fake_prob : linkResult.real_prob,
+                          visual_artifacts: linkResult.note ? [linkResult.note] : [],
+                          // Pass FULL DETAILS for the new Deep Dive section
+                          // The generator now accepts 'rawDetails'
+                        };
+
+                        await generateForensicReport({
+                          analysis: mockAnalysis,
+                          caseName: 'Link Investigation',
+                          mediaFileName: linkUrl,
+                          rawDetails: linkResult,
+                          type: 'media'
+                        });
+                        toast.success('Report Downloaded');
+                      }}
+                    >
+                      <Download className="h-4 w-4 mr-1" /> Report
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setLinkResult(null)}><X className="h-4 w-4" /></Button>
+                  </div>
                 </div>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
@@ -376,8 +420,12 @@ export default function UploadPage() {
                     <span className="text-muted-foreground">Confidence:</span>
                     <span className="font-medium">{linkResult.confidence.toFixed(1)}%</span>
                   </div>
-                  <div className="mt-2 text-xs text-muted-foreground bg-muted p-2 rounded">
-                    {JSON.stringify(linkResult.media_analysis?.details || {}, null, 2)}
+                  <div className="mt-2 text-xs text-muted-foreground bg-muted p-2 rounded max-h-40 overflow-y-auto">
+                    {/* Detailed breakdown for UI */}
+                    <strong>AI Findings:</strong> {linkResult.note}
+                    <div className="mt-1 opacity-75">
+                      Details: {JSON.stringify(linkResult, null, 2)}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -442,6 +490,24 @@ export default function UploadPage() {
               </div>
             </label>
           </div>
+
+          {/* Reference Image was here, moved/removed from inside grid */}
+
+          {/* New Context Input */}
+          <div className="mt-6 space-y-2">
+            <h4 className="text-sm font-medium flex items-center gap-2">
+              <Info className="w-4 h-4 text-primary" />
+              Context / Claim (Optional)
+            </h4>
+            <p className="text-xs text-muted-foreground">Provide context to search the web (e.g., "Earthquake in Nepal 2024"). If empty, the filename will be used for Reverse Search.</p>
+            <Textarea
+              placeholder="Enter context or claim about this media..."
+              value={analysisContext}
+              onChange={(e) => setAnalysisContext(e.target.value)}
+              className="bg-muted/50 resize-none h-20"
+            />
+          </div>
+
         </div>
 
         {/* Submit Button */}
@@ -464,7 +530,7 @@ export default function UploadPage() {
             </>
           )}
         </Button>
-      </div>
-    </div>
+      </div >
+    </div >
   );
 }

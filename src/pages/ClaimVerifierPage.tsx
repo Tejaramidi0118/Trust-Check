@@ -6,7 +6,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Search, Globe, CheckCircle, AlertTriangle, XCircle, ExternalLink, Loader2, Info } from 'lucide-react';
+import { Search, Globe, CheckCircle, AlertTriangle, XCircle, ExternalLink, Loader2, Info, Download } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface VerificationResult {
@@ -158,6 +158,22 @@ export default function ClaimVerifierPage() {
                                         <span>{result.confidence}%</span>
                                     </div>
                                     <Progress value={result.confidence} className="h-3" />
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="w-full mt-2"
+                                        onClick={async () => {
+                                            const { generateForensicReport } = await import('@/lib/generateForensicReport');
+                                            await generateForensicReport({
+                                                claimResult: result,
+                                                mediaFileName: claim,
+                                                type: 'claim'
+                                            });
+                                            toast.success('Fact-Check Report Downloaded');
+                                        }}
+                                    >
+                                        <Download className="mr-2 h-4 w-4" /> Download Report
+                                    </Button>
                                 </div>
                             </div>
 

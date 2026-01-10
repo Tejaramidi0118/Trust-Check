@@ -129,29 +129,45 @@ async def analyze_image_endpoint(file: UploadFile = File(...)):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/analyze/video")
-async def analyze_video_endpoint(file: UploadFile = File(...)):
+async def analyze_video_endpoint(file: UploadFile = File(...), context: Optional[str] = Form(None)):
     try:
-        content_type = file.content_type
-        if "video" not in content_type:
-             raise HTTPException(status_code=400, detail="File must be a video")
-             
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as tmp:
-            shutil.copyfileobj(file.file, tmp)
-            tmp_path = tmp.name
+        if not file.content_type.startswith('video/'):
+            raise HTTPException(status_code=400, detail="Invalid file type. Please upload a video.")
         
-        try:
-            result = detector.analyze_video(tmp_path)
-            # Remove temp file strongly but safely
-            if os.path.exists(tmp_path): 
-                try: os.remove(tmp_path)
-                except Exception as e: print(f"Warning: Failed to delete temp video: {e}")
-            return result
-        except Exception as e:
-            if os.path.exists(tmp_path): 
-                try: os.remove(tmp_path)
-                except: pass
-            raise e
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as temp_video:
+            shutil.copyfileobj(file.file, temp_video)
+            temp_path = temp_video.name
             
+        try:
+            # 1. Forensic Analysis
+            media_result = detector.analyze_video(temp_path)
+            
+            # 2. Web Context Analysis (Hybrid)
+            # Use provided context OR filename (cleaned)
+            search_query = context if context else file.filename.replace('_', ' ').replace('-', ' ').split('.')[0]
+            
+            web_context = {"verdict": "Unchecked", "sources": []}
+            # Only search if query looks meaningful (>3 chars)
+            if search_query and len(search_query) > 3:
+                print(f"Running Web Context Check for: {search_query}")
+                try:
+                    web_context = verifier.verify(search_query)
+                except Exception as wc_e:
+                    print(f"Web Context Check Failed: {wc_e}")
+
+            media_result['web_context'] = web_context
+            media_result['meta'] = {
+                "title": file.filename,
+                "description": f"Uploaded file analysis. Context: {search_query}"
+            }
+
+            return media_result
+            
+        finally:
+            if os.path.exists(temp_path):
+                try: os.remove(temp_path)
+                except: pass
+                
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -193,25 +209,49 @@ def analyze_link_endpoint(url: str = Form(...)): # Accept URL as Form data
         
         # 1. Download Video
         try:
-            filepath = downloader.download_video(url)
-            if not filepath:
+            download_data = downloader.download_video(url)
+            if not download_data:
                 raise HTTPException(status_code=400, detail="Failed to download video from link")
+            
+            filepath = download_data['path']
+            title = download_data['title']
+            
         except Exception as e:
              raise HTTPException(status_code=400, detail=f"Download Error: {str(e)}")
              
-        # 2. Analyze
+        # 2. Analyze Media (Forensics)
         try:
             # Determine type? Assuming video for now as most links are video
-            # TODO: Add logic to check if it's an image link
-            result = detector.analyze_video(filepath)
+            media_result = detector.analyze_video(filepath)
             
-            # 3. Cleanup
+            # 3. Analyze Web Context (Fact Check on Title)
+            # User wants "Search them also in web" (Reverse Search / Context)
+            web_context = {"verdict": "Unchecked", "sources": []}
+            if title and title != "Unknown Title":
+                print(f"Running Web Context Check for: {title}")
+                try:
+                    web_context = verifier.verify(title)
+                except Exception as wc_e:
+                    print(f"Web Context Check Failed: {wc_e}")
+
+            # 4. Merge Results
+            media_result['web_context'] = web_context
+            media_result['meta'] = {
+                "title": title,
+                "uploader": download_data.get('uploader'),
+                "description": download_data.get('description')
+            }
+            
+            # If Web Facts prove it's Real/Fake, adjust confidence? 
+            # For now, just providing the data for the report.
+            
+            # 5. Cleanup
             downloader.cleanup(filepath)
             
-            return result
+            return media_result
             
         except Exception as e:
-            downloader.cleanup(filepath)
+            if 'filepath' in locals(): downloader.cleanup(filepath)
             raise e
 
     except Exception as e:

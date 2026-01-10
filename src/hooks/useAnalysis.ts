@@ -75,11 +75,12 @@ interface AnalyzeParams {
 interface AnalyzeWithAIParams extends AnalyzeParams {
   filePath: string;
   referenceImagePath?: string;
+  context?: string;
 }
 
 // Call the AI analysis edge function
 // Call the AI analysis edge function or Local Python Backend
-async function analyzeWithAI({ mediaId, mediaUrl, mediaType, filePath, referenceImagePath }: AnalyzeWithAIParams): Promise<void> {
+async function analyzeWithAI({ mediaId, mediaUrl, mediaType, filePath, referenceImagePath, context }: AnalyzeWithAIParams): Promise<void> {
 
   // 1. Try Local Python Backend for ALL media types
   if (['image', 'video', 'audio'].includes(mediaType)) {
@@ -110,6 +111,9 @@ async function analyzeWithAI({ mediaId, mediaUrl, mediaType, filePath, reference
 
       const formData = new FormData();
       formData.append('file', file);
+      if (context) {
+        formData.append('context', context);
+      }
 
       const response = await fetch('http://localhost:8000/analyze/visual', {
         method: 'POST',
@@ -280,7 +284,7 @@ export function useStartAnalysis() {
   const [progress, setProgress] = useState<Record<string, number>>({});
 
   const startAnalysis = useMutation({
-    mutationFn: async ({ mediaId, referenceImagePath }: { mediaId: string; referenceImagePath?: string }) => {
+    mutationFn: async ({ mediaId, referenceImagePath, context }: { mediaId: string; referenceImagePath?: string; context?: string }) => {
       // Get the media file to get the file path and type
       const { data: mediaFile, error: mediaError } = await supabase
         .from('media_files')
@@ -323,6 +327,7 @@ export function useStartAnalysis() {
           mediaType: mediaFile.media_type as 'image' | 'video' | 'audio',
           filePath: mediaFile.file_path,
           referenceImagePath, // Pass reference image if provided
+          context, // Pass context request
         });
 
         clearInterval(progressInterval);

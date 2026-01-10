@@ -8,6 +8,14 @@ import type { Database } from '@/integrations/supabase/types';
 type MediaFile = Database['public']['Tables']['media_files']['Row'];
 type MediaType = Database['public']['Enums']['media_type'];
 
+const sanitizeFilename = (filename: string): string => {
+  // 1. Remove emojis and special chars (keep letters, numbers, dots, dashes, underscores)
+  // 2. Replace spaces with underscores
+  return filename
+    .replace(/[^a-zA-Z0-9._-]/g, '_') // Replace invalid chars with underscore
+    .replace(/_+/g, '_'); // Collapse multiple underscores
+};
+
 export function useMediaFiles(caseId?: string) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -58,7 +66,8 @@ export function useMediaFiles(caseId?: string) {
   const uploadMedia = useMutation({
     mutationFn: async ({ file, caseId }: { file: File; caseId: string }) => {
       // Upload to storage
-      const filePath = `${user!.id}/${caseId}/${Date.now()}-${file.name}`;
+      const sanitizedName = sanitizeFilename(file.name);
+      const filePath = `${user!.id}/${caseId}/${Date.now()}-${sanitizedName}`;
       
       const { error: uploadError } = await supabase.storage
         .from('media-files')
@@ -77,7 +86,7 @@ export function useMediaFiles(caseId?: string) {
         .insert({
           case_id: caseId,
           user_id: user!.id,
-          file_name: file.name,
+          file_name: sanitizedName, // Use sanitized name in DB
           file_path: filePath,
           file_size: file.size,
           media_type: mediaType,

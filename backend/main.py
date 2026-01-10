@@ -77,7 +77,9 @@ async def analyze_visual(file: UploadFile = File(...)):
             try:
                 deepfake_result = detector.analyze_video(tmp_path)
             finally:
-                if os.path.exists(tmp_path): os.remove(tmp_path)
+                if os.path.exists(tmp_path): 
+                    try: os.remove(tmp_path)
+                    except: pass
 
         # --- AUDIO ANALYSIS ---
         elif "audio" in content_type:
@@ -88,7 +90,9 @@ async def analyze_visual(file: UploadFile = File(...)):
              try:
                 deepfake_result = detector.analyze_audio(tmp_path)
              finally:
-                 if os.path.exists(tmp_path): os.remove(tmp_path)
+                 if os.path.exists(tmp_path):
+                     try: os.remove(tmp_path)
+                     except: pass
         
         else:
             return {"error": "Unsupported file type", "verdict": "Error", "confidence": 0}
@@ -109,6 +113,72 @@ async def analyze_visual(file: UploadFile = File(...)):
 
     except Exception as e:
         print(f"Error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/analyze/image")
+async def analyze_image_endpoint(file: UploadFile = File(...)):
+    try:
+        content_type = file.content_type
+        if "image" not in content_type:
+             raise HTTPException(status_code=400, detail="File must be an image")
+             
+        contents = await file.read()
+        result = detector.analyze_image(contents)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/analyze/video")
+async def analyze_video_endpoint(file: UploadFile = File(...)):
+    try:
+        content_type = file.content_type
+        if "video" not in content_type:
+             raise HTTPException(status_code=400, detail="File must be a video")
+             
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as tmp:
+            shutil.copyfileobj(file.file, tmp)
+            tmp_path = tmp.name
+        
+        try:
+            result = detector.analyze_video(tmp_path)
+            # Remove temp file strongly but safely
+            if os.path.exists(tmp_path): 
+                try: os.remove(tmp_path)
+                except Exception as e: print(f"Warning: Failed to delete temp video: {e}")
+            return result
+        except Exception as e:
+            if os.path.exists(tmp_path): 
+                try: os.remove(tmp_path)
+                except: pass
+            raise e
+            
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/analyze/audio")
+async def analyze_audio_endpoint(file: UploadFile = File(...)):
+    try:
+        content_type = file.content_type
+        if "audio" not in content_type:
+             raise HTTPException(status_code=400, detail="File must be an audio file")
+             
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp:
+            shutil.copyfileobj(file.file, tmp)
+            tmp_path = tmp.name
+            
+        try:
+            result = detector.analyze_audio(tmp_path)
+            if os.path.exists(tmp_path): 
+                try: os.remove(tmp_path)
+                except: pass
+            return result
+        except Exception as e:
+            if os.path.exists(tmp_path): 
+                try: os.remove(tmp_path)
+                except: pass
+            raise e
+            
+    except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 if __name__ == "__main__":

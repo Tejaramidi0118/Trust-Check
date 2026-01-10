@@ -136,6 +136,20 @@ async function analyzeWithAI({ mediaId, mediaUrl, mediaType, filePath, reference
       let credibilityScore = isFake ? (100 - rawConfidence) : rawConfidence;
       credibilityScore = Math.round(Math.max(0, Math.min(100, credibilityScore))); // Clamp and Round
 
+      // Logic: Determine Level
+      let level: 'authentic' | 'suspicious' | 'manipulated' | 'uncertain' = 'uncertain';
+
+      if (verdict.toUpperCase() === 'UNCERTAIN' || verdict.toUpperCase() === 'ERROR') {
+        level = 'uncertain';
+      } else if (isFake) {
+        level = 'manipulated';
+      } else {
+        // If it isn't fake, and isn't uncertain, it's likely authentic (or suspicious if low confidence)
+        if (credibilityScore >= 70) level = 'authentic';
+        else if (credibilityScore >= 40) level = 'suspicious';
+        else level = 'manipulated'; // Should not happen if isFake is false, but safe fallback
+      }
+
       // Visual Confidence (0.0 - 1.0)
       const visualConf = rawConfidence / 100;
 
@@ -144,7 +158,7 @@ async function analyzeWithAI({ mediaId, mediaUrl, mediaType, filePath, reference
         .from("analysis_results")
         .update({
           credibility_score: credibilityScore,
-          credibility_level: isFake ? 'manipulated' : 'authentic',
+          credibility_level: level as any, // Cast to any if enum is strict
           visual_manipulation_detected: (mediaType === 'image' || mediaType === 'video') && isFake,
           audio_manipulation_detected: (mediaType === 'audio') && isFake,
           visual_confidence: (mediaType === 'image' || mediaType === 'video') ? visualConf : undefined,

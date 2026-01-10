@@ -14,12 +14,12 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
-import { 
-  Eye, 
-  Music, 
-  FileText, 
-  Globe, 
-  Download, 
+import {
+  Eye,
+  Music,
+  FileText,
+  Globe,
+  Download,
   Share2,
   AlertTriangle,
   CheckCircle,
@@ -36,7 +36,7 @@ export default function AnalysisPage() {
 
   const handleDownloadReport = async () => {
     if (!analysis) return;
-    
+
     setIsGeneratingReport(true);
     try {
       await generateForensicReport({
@@ -72,7 +72,7 @@ export default function AnalysisPage() {
 
   // Parse artifacts arrays - handle both string[] and object[] formats
   type ArtifactObject = { type?: string; location?: string; severity?: string; description?: string };
-  
+
   const parseArtifacts = (artifacts: unknown): string[] => {
     if (!Array.isArray(artifacts)) return [];
     return artifacts.map((item: unknown) => {
@@ -97,11 +97,11 @@ export default function AnalysisPage() {
   const exifData = (analysis?.exif_data as Record<string, string>) || {};
 
   // Calculate stats
-  const criticalCount = (analysis?.visual_manipulation_detected ? 1 : 0) + 
+  const criticalCount = (analysis?.visual_manipulation_detected ? 1 : 0) +
     (analysis?.audio_manipulation_detected ? 1 : 0);
   const warningCount = metadataIssues.length > 0 ? 1 : 0;
-  const passedCount = (!analysis?.visual_manipulation_detected ? 1 : 0) + 
-    (!analysis?.audio_manipulation_detected ? 1 : 0) + 
+  const passedCount = (!analysis?.visual_manipulation_detected ? 1 : 0) +
+    (!analysis?.audio_manipulation_detected ? 1 : 0) +
     (analysis?.context_verified ? 1 : 0);
 
   if (isLoading) {
@@ -174,7 +174,7 @@ export default function AnalysisPage() {
   }
 
   // Extract frame analysis data from heatmap_data if it's a video
-  const heatmapDataParsed = analysis?.heatmap_data as { 
+  const heatmapDataParsed = analysis?.heatmap_data as {
     heatmap?: Array<{ x: number; y: number; value: number }>;
     frame_analysis?: {
       frame_scores: number[];
@@ -188,23 +188,23 @@ export default function AnalysisPage() {
     };
   } | Array<{ x: number; y: number; value: number }> | null;
 
-  const isVideoAnalysis = heatmapDataParsed && 
-    typeof heatmapDataParsed === 'object' && 
-    !Array.isArray(heatmapDataParsed) && 
+  const isVideoAnalysis = heatmapDataParsed &&
+    typeof heatmapDataParsed === 'object' &&
+    !Array.isArray(heatmapDataParsed) &&
     heatmapDataParsed.frame_analysis;
 
   const frameAnalysis = isVideoAnalysis ? heatmapDataParsed.frame_analysis : null;
-  
+
   // Use real frame scores if available, otherwise generate simulated ones
-  const frameScores = frameAnalysis?.frame_scores || 
-    Array.from({ length: 30 }, () => 
+  const frameScores = frameAnalysis?.frame_scores ||
+    Array.from({ length: 30 }, () =>
       (analysis.visual_confidence ? Number(analysis.visual_confidence) : 0.7) + (Math.random() - 0.5) * 0.3
     );
 
   return (
     <div className="min-h-screen">
-      <Header 
-        title="Forensic Analysis" 
+      <Header
+        title="Forensic Analysis"
         subtitle={`Analysis completed ${analysis.completed_at ? new Date(analysis.completed_at).toLocaleDateString() : ''}`}
       />
 
@@ -214,7 +214,7 @@ export default function AnalysisPage() {
           <div className="flex flex-col md:flex-row items-center gap-8">
             {/* Credibility Score */}
             <div className="flex flex-col items-center">
-              <CredibilityMeter score={Number(analysis.credibility_score) || 50} size="lg" />
+              <CredibilityMeter score={Number(analysis.credibility_score) ?? 50} size="lg" />
               <p className="mt-2 text-xs text-muted-foreground font-mono">
                 Level: {analysis.credibility_level || 'unknown'}
               </p>
@@ -246,9 +246,9 @@ export default function AnalysisPage() {
                 <Share2 className="h-4 w-4 mr-2" />
                 Share
               </Button>
-              <Button 
-                variant="forensic" 
-                size="sm" 
+              <Button
+                variant="forensic"
+                size="sm"
                 onClick={handleDownloadReport}
                 disabled={isGeneratingReport}
               >
@@ -307,7 +307,7 @@ export default function AnalysisPage() {
                   icon={Eye}
                   status={analysis.visual_manipulation_detected ? 'warning' : 'pass'}
                   score={Number(analysis.visual_confidence) || 0.9}
-                  findings={analysis.visual_manipulation_detected 
+                  findings={analysis.visual_manipulation_detected
                     ? ['Face boundary irregularities detected', 'Potential deepfake indicators']
                     : ['Face boundaries appear natural']
                   }
@@ -317,7 +317,7 @@ export default function AnalysisPage() {
                   icon={Eye}
                   status={analysis.visual_manipulation_detected ? 'warning' : 'pass'}
                   score={0.75}
-                  findings={analysis.visual_manipulation_detected 
+                  findings={analysis.visual_manipulation_detected
                     ? ['Shadow direction inconsistencies detected']
                     : ['Lighting appears consistent throughout']
                   }
@@ -337,28 +337,26 @@ export default function AnalysisPage() {
                   </Badge>
                 )}
               </div>
-              <FrameTimeline 
+              <FrameTimeline
                 scores={frameScores}
                 currentFrame={selectedFrame}
               />
               {isVideoAnalysis && frameAnalysis && (
                 <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3">
                   {frameAnalysis.frame_details.slice(0, 8).map((frame, idx) => (
-                    <div 
-                      key={idx} 
-                      className={`p-3 rounded-lg border ${
-                        frame.verdict === 'AUTHENTIC' 
-                          ? 'border-trust/30 bg-trust/5' 
+                    <div
+                      key={idx}
+                      className={`p-3 rounded-lg border ${frame.verdict === 'AUTHENTIC'
+                          ? 'border-trust/30 bg-trust/5'
                           : frame.verdict === 'DEEPFAKE'
-                          ? 'border-danger/30 bg-danger/5'
-                          : 'border-warning/30 bg-warning/5'
-                      }`}
+                            ? 'border-danger/30 bg-danger/5'
+                            : 'border-warning/30 bg-warning/5'
+                        }`}
                     >
                       <p className="text-xs font-medium">Frame {frame.frame + 1}</p>
-                      <p className={`text-sm font-bold ${
-                        frame.verdict === 'AUTHENTIC' ? 'text-trust' :
-                        frame.verdict === 'DEEPFAKE' ? 'text-danger' : 'text-warning'
-                      }`}>
+                      <p className={`text-sm font-bold ${frame.verdict === 'AUTHENTIC' ? 'text-trust' :
+                          frame.verdict === 'DEEPFAKE' ? 'text-danger' : 'text-warning'
+                        }`}>
                         {frame.verdict}
                       </p>
                       <p className="text-xs text-muted-foreground">
@@ -386,7 +384,7 @@ export default function AnalysisPage() {
                 icon={Music}
                 status={analysis.audio_manipulation_detected ? 'warning' : 'pass'}
                 score={Number(analysis.audio_confidence) || 0.85}
-                findings={analysis.audio_manipulation_detected 
+                findings={analysis.audio_manipulation_detected
                   ? ['Irregular frequency patterns detected']
                   : ['Spectrogram appears natural']
                 }
@@ -403,7 +401,7 @@ export default function AnalysisPage() {
                 icon={Eye}
                 status={analysis.audio_manipulation_detected ? 'warning' : 'pass'}
                 score={0.88}
-                findings={analysis.audio_manipulation_detected 
+                findings={analysis.audio_manipulation_detected
                   ? ['Minor lip-sync discrepancies detected']
                   : ['Lip sync appears accurate']
                 }
@@ -457,7 +455,7 @@ export default function AnalysisPage() {
               icon={Globe}
               status={analysis.context_verified ? 'pass' : 'warning'}
               findings={[
-                analysis.context_verified 
+                analysis.context_verified
                   ? 'Media context has been verified'
                   : 'Context verification incomplete',
                 analysis.context_notes || 'No additional context notes'
@@ -471,7 +469,7 @@ export default function AnalysisPage() {
           <h3 className="font-semibold text-foreground">Detailed Explanations</h3>
           <div className="grid grid-cols-1 gap-4">
             {analysis.plain_explanation && (
-              <ExplanationPanel 
+              <ExplanationPanel
                 explanation={{
                   category: 'visual',
                   finding: 'Analysis Summary',
@@ -483,7 +481,7 @@ export default function AnalysisPage() {
               />
             )}
             {analysis.visual_manipulation_detected && (
-              <ExplanationPanel 
+              <ExplanationPanel
                 explanation={{
                   category: 'visual',
                   finding: 'Visual Manipulation Detected',
@@ -495,7 +493,7 @@ export default function AnalysisPage() {
               />
             )}
             {analysis.audio_manipulation_detected && (
-              <ExplanationPanel 
+              <ExplanationPanel
                 explanation={{
                   category: 'audio',
                   finding: 'Audio Manipulation Detected',

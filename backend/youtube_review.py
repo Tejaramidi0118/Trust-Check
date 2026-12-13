@@ -14,6 +14,11 @@ router = APIRouter()
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent"
 
 
+@router.get("/api/youtube")
+def availability():
+    return {"enabled": bool(os.getenv("GEMINI_API_KEY", "").strip())}
+
+
 @router.post("/api/youtube")
 def review(request: Request, video_id: str = Form(..., pattern=r"^[A-Za-z0-9_-]{11}$")):
     authorize_claim(request)
@@ -26,7 +31,9 @@ def review(request: Request, video_id: str = Form(..., pattern=r"^[A-Za-z0-9_-]{
         "Give a short summary and up to three self-contained factual claims explicitly made "
         "in the clip for independent verification. Include dates and locations only when stated. "
         "Do not infer authenticity, truth, identity or AI generation. If inaccessible, return an empty summary. "
-        "Use an empty claims list when nothing is checkable."
+        "Only include independently checkable real-world assertions explicitly spoken or written. "
+        "Keep visual descriptions and story events in the summary only. For silent animation, fictional "
+        "scenes, and clips without such assertions, return an empty claims list."
     )
     payload = {
         "contents": [{"role": "user", "parts": [

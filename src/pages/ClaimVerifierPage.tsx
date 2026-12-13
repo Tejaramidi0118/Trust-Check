@@ -174,7 +174,7 @@ export default function ClaimVerifierPage() {
 
                                 <div className="w-full md:w-64 space-y-2">
                                     <p className="text-sm text-muted-foreground">
-                                        {result.evidence_counts?.found ?? 0} sources found · {result.evidence_counts?.analyzed ?? 0} assessed
+                                        {result.evidence_counts?.found ?? 0} {result.evidence_counts?.found === 1 ? "source" : "sources"} found · {result.evidence_counts?.analyzed ?? 0} assessed
                                     </p>
                                     <Button
                                         variant="outline"
@@ -231,7 +231,7 @@ export default function ClaimVerifierPage() {
                         )}
                         {result.query && <p className="text-sm text-muted-foreground">Search query: {result.query}</p>}
                         {result.providers?.map((notice, index) => (
-                            <p role="status" key={index} className="text-sm text-warning">{notice.provider}: {notice.message}</p>
+                            <p role="status" key={index} className={notice.status === 'ok' ? 'text-sm text-slate-600' : 'text-sm text-amber-800'}>{notice.provider}: {notice.message}</p>
                         ))}
 
                         {/* Evidence List */}
@@ -258,7 +258,7 @@ export default function ClaimVerifierPage() {
                                                         </a>
                                                     </CardTitle>
                                                     <CardDescription className="text-xs font-mono">
-                                                        {source.source_domain?.toUpperCase()} {source.published_at ? `• ${source.published_at}` : ""}
+                                                        {source.source_domain?.toUpperCase()} {source.published_at ? `• Published ${source.published_at}` : "• Publication date unavailable"}
                                                     </CardDescription>
                                                 </div>
                                             </div>

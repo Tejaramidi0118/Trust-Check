@@ -3,7 +3,8 @@ import json
 import re
 import ipaddress
 import socket
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+from email.utils import parsedate_to_datetime
 from urllib.parse import urlparse, urlunparse, urljoin
 
 import requests
@@ -13,6 +14,46 @@ from dotenv import load_dotenv
 from pathlib import Path
 
 load_dotenv(Path(__file__).with_name(".env"))
+
+
+# Match publication windows to the event in the original statement.
+_DAY = r'(?:0?[1-9]|[12]\d|3[01])'
+_MONTH = r'(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)'
+_DATE = re.compile(rf'\b(?:\d{{4}}-\d{{2}}-\d{{2}}|{_DAY}(?:st|nd|rd|th)?[ -]+{_MONTH},?[ -]+\d{{4}}|{_MONTH} {_DAY}(?:st|nd|rd|th)?,? \d{{4}})\b', re.I)
+_RELATIVE = re.compile(r'\b(today|yesterday|tonight)\b', re.I)
+_RECENT = re.compile(r'\b(currently|current|latest|recently|this week|right now)\b', re.I)
+
+
+def event_day(text, today):
+    matches = _DATE.findall(text)
+    if not matches:
+        m = _RELATIVE.search(text)
+        if m and today:
+            return today - timedelta(days=int(m[0].lower() == 'yesterday'))
+        return None
+    if len(matches) != 1:
+        return None
+    value = re.sub(r'(?<=\d)(st|nd|rd|th)\b|,', '', matches[0], flags=re.I)
+    value = re.sub(r'\bSept\b', 'Sep', value, flags=re.I)
+    for fmt in ('%Y %m %d', '%d %B %Y', '%d %b %Y', '%B %d %Y', '%b %d %Y'):
+        try:
+            return datetime.strptime(value.replace('-', ' '), fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+def publication_day(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        stamp = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    except ValueError:
+        try:
+            stamp = parsedate_to_datetime(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+    return stamp.astimezone(timezone.utc).date() if stamp.tzinfo else stamp.date()
 
 
 class ClaimVerifier:
@@ -101,10 +142,15 @@ class ClaimVerifier:
         normalized = re.sub(r'\btamilnadu\b', 'Tamil Nadu', claim, flags=re.I)
         normalized = re.sub(r'\bCM\b', 'Chief Minister', normalized, flags=re.I)
         fallback = ' '.join(w for w in normalized.split() if w.lower() not in {'is', 'the', 'a', 'an', 'of', 'that'})
+        if len(_DATE.findall(claim)) == 1 and event_day(claim, None) is None:
+            return fallback, 'Please check the calendar date in your claim.'
         # Only a narrowly defined missing-event check may pause before search.
         # A generative model must not decide whether a searchable claim is allowed through.
         if re.search(r'\b(hit|scored)\s+(a\s+)?century\b', claim, re.I) and not re.search(r'\b\d{4}\b|\b(today|yesterday|against|versus|vs)\b', claim, re.I):
             return fallback, 'Which match or date does this century refer to? Please include it in your statement.'
+        # Opponents and dates are constraints. Don't let the planner invent a season or drop 'vs'.
+        if re.search(r'\b(?:vs|versus|against)\b', normalized, re.I):
+            return fallback[:250], None
         comparison = ''
         if re.search(r'\b(first|only|earliest|ever|largest|smallest|last)\b', normalized, re.I):
             comparison = ('This is a comparison. Search for a historical list, predecessors and the actual rank '
@@ -117,7 +163,12 @@ class ClaimVerifier:
             'the claim needs clarification; the search results will help resolve entity ambiguity. ' + comparison,
             {'claim': normalized, 'today': datetime.now(timezone.utc).date().isoformat()}, notices)
         if plan and isinstance(plan.get('query'), str) and plan['query'].strip():
-            return plan['query'].strip()[:250], None
+            proposed = plan['query'].strip()[:250]
+            if (re.findall(r'\b(?:19|20)\d{2}\b', proposed) != re.findall(r'\b(?:19|20)\d{2}\b', claim)
+                    or (_DATE.search(claim) and event_day(proposed, None) != event_day(claim, None))
+                    or _RELATIVE.search(claim)):
+                return fallback[:250], None
+            return proposed, None
         return fallback or normalized, None
 
     def verify(self, claim):
@@ -130,7 +181,22 @@ class ClaimVerifier:
             return {'verdict': 'Needs clarification', 'reasoning': question, 'sources': [],
                     'query': query, 'providers': notices, 'evidence_counts': {},
                     'answer': {'text': question, 'citations': [], 'status': 'clarification'}}
-        sources = self._search_sources(query, notices)
+        today = datetime.now(timezone.utc).date()
+        day = event_day(claim, today)
+        recent = _RECENT.search(claim) and not re.search(r'\b(?:19|20)\d{2}\b', claim)
+        start = day or (today - timedelta(days=6) if recent else None)
+        end = min(day + timedelta(days=3), today) if day else today
+        if start and start > today:
+            sources = []
+        elif start:
+            sources = self._search_sources(query, notices, start, end)
+        else:
+            sources = self._search_sources(query, notices)
+        if start:
+            notices.append({'provider': 'Publication dates', 'status': 'ok' if sources else 'empty',
+                            'message': f'{start} to {end} (UTC). Undated and out-of-range results excluded.'
+                            if start <= today else 'This date is in the future (UTC).'})
+
         # Prefer extracted pages even if GNews returned the same URL first.
         articles, remaining = [], []
         for source in sources:
@@ -145,6 +211,10 @@ class ClaimVerifier:
             articles.extend(self._scrape_articles(remaining)[:capacity])
         analysis = self._review_sections(claim, articles, notices)
         result = self._aggregate_results(claim, analysis, sources)
+        if start and not sources:
+            result['reasoning'] = ('This event date is still in the future (UTC).' if start > today else
+                f'No dated coverage matched the publication window {start} to {end} (UTC). '
+                'Coverage may be delayed. This does not establish whether the claim is true or false.')
         result['answer'] = self._compose_answer(claim, result, notices)
         result.update(query=query, providers=[dict(items) for items in dict.fromkeys(tuple(n.items()) for n in notices)])
         return result
@@ -161,7 +231,14 @@ class ClaimVerifier:
             terms.append(term)
         return ' '.join(terms)
 
-    def _search_sources(self, query, notices):
+    def _search_sources(self, query, notices, start=None, end=None):
+        news_dates, web_dates = {}, {}
+        keywords = query
+        if start:
+            news_dates = {'from': f'{start}T00:00:00Z', 'to': f'{end}T23:59:59Z', 'sortby': 'publishedAt'}
+            web_dates = {'start_date': str(start - timedelta(days=1)), 'end_date': str(end + timedelta(days=1))}
+            # Avoid requiring a literal date in a headline when filtering by publication time.
+            keywords = _RELATIVE.sub('', _DATE.sub('', query)).strip() or query
         sources, seen = [], {}
         for provider, key_name in [('GNews', 'GNEWS_API_KEY'), ('Tavily', 'TAVILY_API_KEY')]:
             key = os.getenv(key_name)
@@ -171,12 +248,12 @@ class ClaimVerifier:
             try:
                 if provider == 'GNews':
                     response = requests.get('https://gnews.io/api/v4/search', params={
-                        'q': self._gnews_query(query), 'lang': 'en', 'max': 5},
+                        'q': self._gnews_query(keywords), 'lang': 'en', 'max': 5, **news_dates},
                         headers={'X-Api-Key': key}, timeout=10)
                 else:
                     response = requests.post('https://api.tavily.com/search',
                                              headers={'Authorization': f'Bearer {key}'},
-                                             json={'query': query, 'max_results': 5, 'topic': 'general',
+                                             json={'query': query, 'max_results': 5, 'topic': 'news' if start else 'general', **web_dates,
                                                    'search_depth': 'basic', 'auto_parameters': False,
                                                    'include_answer': False, 'include_raw_content': True,
                                                    'include_published_date': True}, timeout=15)
@@ -187,11 +264,17 @@ class ClaimVerifier:
                 rows = data.get('articles' if provider == 'GNews' else 'results', [])
                 if not isinstance(rows, list):
                     raise ValueError('Invalid search results')
-                count = 0
+                count = excluded = 0
                 for row in rows:
                     url = self._url(row.get('url'))
                     if not url:
                         continue
+                    stamp = row.get('publishedAt' if provider == 'GNews' else 'published_date')
+                    if start:
+                        published = publication_day(stamp)
+                        if not published or not start <= published <= end:
+                            excluded += 1
+                            continue
                     count += 1
                     raw = row.get('raw_content') if provider == 'Tavily' else None
                     raw = raw.strip() if isinstance(raw, str) and len(raw.strip()) >= 80 else ''
@@ -211,9 +294,12 @@ class ClaimVerifier:
                     if raw:
                         sources[-1]['_article'] = raw
                 notices.append({'provider': provider, 'status': 'ok' if count else 'empty',
-                                'message': f'{count} search results returned.' if count else 'No articles matched this query; this does not disprove the claim.'})
+                                'message': f'{count} matched the date filter. {excluded} undated or outside the window.' if excluded else
+                                           f'{count} search results returned.' if count else 'No articles matched this query; this does not disprove the claim.'})
             except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
                 notices.append({'provider': provider, 'status': 'error', 'message': 'Search timed out or returned an unusable response.'})
+        if start:
+            sources.sort(key=lambda row: publication_day(row['published_at']), reverse=True)
         return sources[:10]
 
     @staticmethod
@@ -445,9 +531,11 @@ class ClaimVerifier:
         if supports and contradicts:
             verdict, reason = 'Mixed evidence', f'{supports} assessed sources support the claim and {contradicts} contradict it. Review both sides below.'
         elif supports:
-            verdict, reason = 'Evidence supports', f'{supports} assessed sources support this claim. This is an evidence summary, not a guarantee of truth.'
+            verdict, reason = 'Evidence supports', ('One assessed source supports this claim. Check the original report for context.' if supports == 1 else
+                f'{supports} assessed sources support this claim. Review the original reports for context.')
         elif contradicts:
-            verdict, reason = 'Evidence contradicts', f'{contradicts} assessed sources contradict this claim. Check the excerpts and original articles below.'
+            verdict, reason = 'Evidence contradicts', ('One assessed source contradicts this claim. Check the original report for context.' if contradicts == 1 else
+                f'{contradicts} assessed sources contradict this claim. Review the original reports for context.')
         else:
             verdict = 'Insufficient evidence'
             reason = 'No matching sources were returned. Search availability and wording can affect results.' if not sources else 'The retrieved sources do not establish an answer. Review the links and provider messages below.'

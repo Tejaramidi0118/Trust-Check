@@ -1,4 +1,4 @@
-import {disconnectHF, hfStatus, hfToken} from './hfSession';
+import {canConnect, disconnectHF, hfStatus, hfToken} from './hfSession';
 
 const space = 'https://tejaramidi-trustcheck-screening-pilot.hf.space';
 const formats: Record<string, string> = {
@@ -8,8 +8,10 @@ const labels = ['Strong AI-generation signals', 'Inconclusive', 'No strong AI-ge
 class ScreeningError extends Error {}
 
 function failure(message: string) {
-  if (/quota|rate.limit|429|exceeded.*gpu/i.test(message))
+  if (/quota|exceeded.*gpu/i.test(message))
     return new QuotaError(message);
+  if (/rate.limit|429/i.test(message))
+    return new ScreeningError('Hugging Face is limiting requests. Wait a few minutes before retrying.');
   if (/queue.*full|busy/i.test(message))
     return new ScreeningError('The free GPU queue is full. Please try again later.');
   if (/choose a readable|invalid file|file type/i.test(message))
@@ -99,7 +101,9 @@ class QuotaError extends ScreeningError {
     const until = Date.now()+Math.min(seconds || 60,86400)*1000;
     super('Free ZeroGPU usage is temporarily exhausted. '+(seconds
       ? 'Try after '+new Date(until).toLocaleString()+'. '
-      : 'Try later. ')+ 'You can choose Local instead.');
+      : 'Try later. ')+(hfStatus().name ? 'Your account has reached its limit.' :
+          canConnect ? 'Connect your free Hugging Face account above to use its quota.' :
+          'You can also sign in on the Hugging Face Space and check the file there.'));
     this.until=until;
   }
 }

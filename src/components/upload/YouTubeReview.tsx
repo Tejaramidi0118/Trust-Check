@@ -6,6 +6,15 @@ import { Button } from '@/components/ui/button';
 type Review = {summary: string; claims: string[]};
 
 export function YouTubeReview({ videoId, disabled }: {videoId: string; disabled: boolean}) {
+  const [available,setAvailable] = useState<boolean>();
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/youtube', {signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]), cache:'no-store'})
+      .then(r=>r.ok ? r.json() : null)
+      .then(data=>{if (!controller.signal.aborted) setAvailable(data?.enabled === true);})
+      .catch(()=>{if (!controller.signal.aborted) setAvailable(false);});
+    return ()=>controller.abort();
+  },[]);
   const { session } = useAuth();
   const [result, setResult] = useState<Review>();
   const [error, setError] = useState('');
@@ -37,6 +46,8 @@ export function YouTubeReview({ videoId, disabled }: {videoId: string; disabled:
     }
   }
 
+  if (!available) return <p role="status" className="text-sm text-slate-700">{available===undefined ?
+    'Checking YouTube review availability…' : 'YouTube content review is unavailable. You can still screen an MP4 below.'}</p>;
   return <section className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/60 p-4 text-sm">
     <h3 className="font-semibold">YouTube content review · Gemini</h3>
     <p>Send this public YouTube link to Google to review up to the first 60 seconds. This checks what the clip says. It cannot detect AI generation.</p>

@@ -13,6 +13,8 @@
 evaluation/
 dist/
 backend/tests/
-supabase/
+supabase/config.toml
+supabase/functions/
+supabase/migrations/
 bun.lockb
 tests/

@@ -1,3 +1,4 @@
+import os
 import spacy
 from duckduckgo_search import DDGS
 from typing import List, Dict, Any
@@ -119,14 +120,14 @@ class ClaimVerifier:
         return queries[:4] # Limit queries
 
     def _search_web_parallel(self, queries: List[str]) -> List[Dict]:
+        import requests
+        import json
         all_sources = []
         seen_urls = set()
         
         # --- SOURCE 1: GNews.io (Breaking News) ---
-        gnews_key = "54ca0d040130d284a8b732df7bf8670d" 
         try:
-            import requests
-            import json
+            gnews_key = os.environ["GNEWS_API_KEY"]
             gnews_url = f"https://gnews.io/api/v4/search?q={queries[0]}&lang=en&max=5&apikey={gnews_key}"
             response = requests.get(gnews_url)
             
@@ -144,11 +145,13 @@ class ClaimVerifier:
                                 "timestamp": article['publishedAt']
                             })
                             seen_urls.add(article['url'])
-        except Exception as e:
-            print(f"GNews failed: {e}")
+        except Exception:
+            print("GNews unavailable.")
 
         # --- SOURCE 2: GOOGLE SEARCH (Serper.dev) ---
-        serper_api_key = "624667efaba05bccca7f7a4fde78aff3674298ae" 
+        serper_api_key = os.getenv("SERPER_API_KEY")
+        if not serper_api_key:
+            return all_sources
         try:
             print(f"Searching Google (Serper) for: {queries[0]}")
             url = "https://google.serper.dev/search"
@@ -207,7 +210,7 @@ class ClaimVerifier:
                  print(f"Serper API Error: {response.status_code}")
 
         except Exception as e:
-            print(f"Serper Search failed: {e}")
+            print("Serper search unavailable.")
 
         # --- SOURCE 3: GOOGLE FACT CHECK SIMULATION (Targeted Serper) ---
         # Simulates the Google Fact Check Tools API by querying top fact-check sites directly
@@ -240,7 +243,7 @@ class ClaimVerifier:
                             })
                             seen_urls.add(res['link'])
         except Exception as e:
-            print(f"Fact Check Simulation failed: {e}")
+            print("Fact check unavailable.")
 
         return all_sources
 

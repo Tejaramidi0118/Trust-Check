@@ -27,13 +27,13 @@ class EvidenceTests(unittest.TestCase):
     def test_context_and_quote_required_for_contradiction(self):
         article = {**source(), 'content': 'A different match ended with 74 runs.'}
         for context, quote in [(False, article['content']), (True, 'Fabricated quote')]:
-            with patch.object(self.v, '_llm', return_value=dict(verdict='CONTRADICTS', reason='Wrong match', same_context=context, quote=quote)):
+            with patch.object(self.v, '_llm', return_value={'source_1':dict(verdict='CONTRADICTS', reason='Wrong match', same_context=context, quote=quote)}):
                 r = self.v._analyze_with_llm('A century', [article], [])
                 self.assertEqual(r[0]['verdict'], 'insufficient')
 
     def test_valid_support_preserves_excerpt(self):
         article = {**source(), 'content': 'The launch happened on Monday.'}
-        with patch.object(self.v, '_llm', return_value=dict(verdict='SUPPORTS', reason='Matching launch', same_context=True, quote=article['content'])):
+        with patch.object(self.v, '_llm', return_value={'source_1':dict(verdict='SUPPORTS', reason='Matching launch', same_context=True, quote=article['content'])}):
             r = self.v._analyze_with_llm('Launch on Monday', [article], [])
             self.assertEqual(r[0]['verdict'], 'supports')
             self.assertEqual(r[0]['quote'], article['content'])
@@ -175,6 +175,7 @@ class EvidenceTests(unittest.TestCase):
         with patch.object(self.v, '_llm', return_value=None):
             answer = self.v._compose_answer('Claim', result, [])
         self.assertEqual(answer['text'], result['reasoning'])
+        self.assertEqual(answer['citations'][0]['url'],row['url'])
         self.assertEqual(len(result['sources']), 1)
 
     def test_unsafe_links_rejected(self):

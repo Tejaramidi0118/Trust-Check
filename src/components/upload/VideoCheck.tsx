@@ -1,3 +1,6 @@
+import { YouTubeReview } from './YouTubeReview';
+import { hosted } from '@/lib/runtime';
+import { socialPost } from '@/lib/socialPost';
 import { remoteCheck, parseVideo } from '@/lib/zeroGpu';
 import { ProcessingMode } from './ProcessingMode';
 import { useEffect, useRef, useState } from 'react';
@@ -17,6 +20,9 @@ export function VideoCheck({ savedPath }: { savedPath?: string }) {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [result, setResult] = useState<ReturnType<typeof parseVideo>>();
+  const reference = linked ? socialPost(url) : undefined;
+  const post = hosted ? reference : undefined;
+  const youtubeId = reference?.name === 'YouTube' ? new URL(reference.href).searchParams.get('v') : null;
   const job = useRef<AbortController>();
   const player = useRef<HTMLVideoElement>(null);
   useEffect(() => () => job.current?.abort(), []);
@@ -50,7 +56,7 @@ export function VideoCheck({ savedPath }: { savedPath?: string }) {
         if (!data) throw Error('Unable to retrieve this saved video.');
         video = data;
       }
-      if (!video && linked) video = await getPublicVideo(url.trim(), task.signal);
+      if (!video && linked && !post) video = await getPublicVideo(url.trim(), task.signal);
       if (!video) throw Error('Choose a video.');
       task.signal.throwIfAborted();
       setFile(video);
@@ -77,7 +83,16 @@ export function VideoCheck({ savedPath }: { savedPath?: string }) {
       </div>
       {linked ? <div className="space-y-2">
         <Input type="url" aria-label="Video URL" maxLength={2048} disabled={!!status} value={url} onChange={e=>{reset();setUrl(e.target.value);}} placeholder="https://…"/>
-        <p className="text-xs leading-5 text-muted-foreground">YouTube, Instagram, X/Twitter or a direct HTTPS video. Public posts are retrieved through the local server. Some previews have no audio. Direct links require browser access. Use only videos you have permission to check.</p>
+        <p className="text-xs leading-5 text-muted-foreground"> {hosted
+          ? 'Paste a direct HTTPS MP4 link that allows browser access. Review public YouTube links with Gemini. For GPTTrace detection on social posts, attach an authorized MP4.'
+          : 'YouTube, Instagram, X/Twitter or a direct HTTPS video. Public posts are retrieved through the local server. Some previews have no audio. Direct links require browser access. Use only videos you have permission to check.'}</p>
+        {youtubeId && <YouTubeReview key={youtubeId} videoId={youtubeId} disabled={!!status}/> }
+        {post && <div className="space-y-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm">
+          <a href={post.href} target="_blank" rel="noopener noreferrer" className="font-semibold text-blue-800 underline">Open original {post.name} post ↗</a>
+          <p>For GPTTrace, attach an authorized MP4 to compare with the post. Only the attached video is screened. TrustCheck cannot confirm that it matches the post.</p>
+          <input key={url} type="file" aria-label="Attach MP4" accept="video/mp4" disabled={!!status}
+            className="w-full min-w-0" onChange={e=>reset(e.target.files?.[0])}/>
+        </div>}
       </div> : <input type="file" aria-label="Choose video" accept={cloud?'video/mp4':'video/mp4,video/webm,video/quicktime'} disabled={!!status}
         className="w-full min-w-0 text-sm file:mr-3 file:cursor-pointer file:rounded-xl file:border-0 file:bg-blue-50 file:px-4 file:py-3 file:font-semibold file:text-blue-700"
         onChange={e=>reset(e.target.files?.[0])}/>}
@@ -85,9 +100,9 @@ export function VideoCheck({ savedPath }: { savedPath?: string }) {
     {file && <video ref={player} controls playsInline preload="metadata" className="max-h-72 w-full rounded-xl bg-slate-950"/>}
     <p className="text-xs leading-5 text-muted-foreground">{cloud?'MP4 · 1–60 seconds · at least 16 frames · up to 4K':'1 second or longer'} · Up to 50 MB. Results are temporary.</p>
     <div className="flex flex-wrap items-center gap-3">
-      <Button type="button" disabled={!!status || (!savedPath && !(linked ? url.trim() : file))} onClick={check}>
+      <Button type="button" disabled={!!status || (!savedPath && !(linked && !post ? url.trim() : file))} onClick={check}>
         {status?<Loader2 className="animate-spin" size={16}/>:<ScanLine size={16}/>}
-        {status?'Checking…':linked?'Check link':'Check video'}
+        {status?'Checking…':post?'Check attached video':linked?'Check link':'Check video'}
       </Button>
       {status && <Button variant="outline" onClick={()=>{job.current?.abort();setStatus('Stopping…');}}>Cancel</Button>}
       <span role="status" className="text-sm text-blue-800">{status}</span>

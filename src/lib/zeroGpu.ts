@@ -14,7 +14,7 @@ function failure(message: string) {
     return new ScreeningError('The free GPU queue is full. Please try again later.');
   if (/choose a readable|invalid file|file type/i.test(message))
     return new ScreeningError('The file could not be read. Use a still image up to 40 MP or a 1–60 second MP4 up to 4K with at least 16 frames.');
-  return new ScreeningError('Hugging Face could not complete this check. Try later or choose local processing.');
+  return new ScreeningError('Hugging Face could not complete this check. Please try again later.');
 }
 
 export function parseVideo(value: unknown) {
@@ -35,7 +35,7 @@ async function requestCheck(kind: 'image' | 'video', blob: Blob, signal: AbortSi
   const ext = kind === 'image' ? formats[blob.type] : 'mp4';
   if (!ext) throw new ScreeningError('Choose a JPEG, PNG, WebP or AVIF image.');
   if (kind === 'video' && await blob.slice(4, 8).text() !== 'ftyp')
-    throw new ScreeningError('ZeroGPU needs an MP4. Try a different file or choose local processing.');
+    throw new ScreeningError('ZeroGPU needs an MP4. Choose a compatible file.');
   const file = new File([blob], 'sample.' + ext, {type: kind==='image' ? blob.type : 'video/mp4'});
   const stop = AbortSignal.any([signal, AbortSignal.timeout(150000)]);
   stop.throwIfAborted();

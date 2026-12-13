@@ -1,5 +1,6 @@
 import { useAuth } from '@/contexts/AuthContext';
 
+import { useLocation } from 'react-router-dom';
 import { useState } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,7 @@ interface VerificationResult {
         verdict?: string;
         reason?: string;
         quote?: string;
+        coverage?: string;
     }>;
     metadata?: {
         extraction: {
@@ -37,7 +39,8 @@ interface VerificationResult {
 
 export default function ClaimVerifierPage() {
     const { session } = useAuth();
-    const [claim, setClaim] = useState('');
+    const suggested = useLocation().state?.claim;
+    const [claim, setClaim] = useState<string>(typeof suggested === 'string' ? suggested.slice(0, 2000) : '');
     const [isVerifying, setIsVerifying] = useState(false);
     const [result, setResult] = useState<VerificationResult | null>(null);
 
@@ -52,7 +55,7 @@ export default function ClaimVerifierPage() {
 
         try {
             if (!session) throw new Error('Sign in or continue as a guest to check a claim.');
-            const response = await fetch('/verify/claim', {
+            const response = await fetch(import.meta.env.MODE === 'vercel' ? '/api/claim' : '/verify/claim', {
                 method: 'POST',
                 headers: { Authorization: 'Bearer ' + session.access_token },
                 signal: AbortSignal.timeout(90000),
@@ -129,7 +132,7 @@ export default function ClaimVerifierPage() {
                             className="resize-none min-h-40 text-base bg-white leading-7"
                             maxLength={2000}
                             value={claim}
-                            onChange={(e) => setClaim(e.target.value)}
+                            onChange={(e) => {setResult(null); setClaim(e.target.value);}}
                         />
                         <div className="flex justify-end">
                             <Button
@@ -262,6 +265,7 @@ export default function ClaimVerifierPage() {
                                         </CardHeader>
                                         <CardContent>
                                             <Badge variant="outline" className="mb-2">{source.verdict?.replace(/_/g, ' ') || 'not assessed'}</Badge>
+                                            {source.coverage && <p className="mb-2 text-xs font-medium text-blue-800">{source.coverage}</p>}
                                             {source.quote && <blockquote className="border-l-2 pl-3 mb-3 text-sm">{source.quote}</blockquote>}
                                             {source.reason && <p className="text-sm mb-2">{source.reason}</p>}
                                             <p className="text-sm text-foreground/80 line-clamp-3">

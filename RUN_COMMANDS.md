@@ -22,6 +22,7 @@ test -f backend/.env || cp backend/.env.example backend/.env
 | `.env` | `VITE_SUPABASE_URL` | Supabase project URL |
 | `.env` | `VITE_SUPABASE_PUBLISHABLE_KEY` | Public browser key for that project |
 | `backend/.env` | `GNEWS_API_KEY`, `TAVILY_API_KEY` | Server-side search credentials for claim checks |
+| `backend/.env` | `GEMINI_API_KEY` | Optional YouTube review. Use a free Google AI Studio project with billing disabled. |
 | `backend/.env` | `GROQ_API_KEY`, `GROQ_MODEL` | Groq credential and model for evidence assessment. The default is `openai/gpt-oss-20b`. |
 | `backend/.env` | `MEDIA_SCREENING_ENABLED` | Keep `false`. This controls the legacy detector. |
 | `backend/.env` | `HF_TOKEN` | Leave empty for web app use. Optional Hugging Face sign-in runs in the browser. |
@@ -110,3 +111,9 @@ backend/.venv/bin/python -m pip install httpx
 ```
 
 The wider research suite needs additional media dependencies and test assets. See the [UI verification report](evaluation/zerogpu/TRUSTCHECK_UI.md) for live and simulated checks. Claim checks are limited to three per user per minute and 30 total per hour in each server process. If a provider quota is exhausted, wait for it to reset.
+
+## Article coverage and YouTube claims
+
+In **Claim verifier**, run a specific statement and inspect the coverage label for each assessed source. Tavily requests article text in a basic search. The coverage label shows whether the verifier used selected passages or all returned text. Extracted text may omit parts of the original page. If the provider omits text, local checks can still try the publisher directly. Hosted checks fall back to excerpts.
+
+Under **Video & link verification**, select **Paste link** and paste a public YouTube URL. **Review YouTube video** asks Gemini for the first minute, then offers up to three suggested claims. Select **Check this claim** to edit the statement before submitting it. A missing key or exhausted quota leaves GPTTrace available for MP4 checks. The video summary cannot establish authenticity. Use public, non-sensitive links only.

@@ -1,7 +1,11 @@
-// Public PKCE client. Only the loopback callback is registered.
-const clientId = 'e9f4c6cc-d5bd-4963-8ad0-e2d24b9c9cf3';
+import { hosted } from './runtime';
+
+// Never send the production client ID to the loopback callback or preview domains.
+const clientId = hosted ? import.meta.env.VITE_HF_CLIENT_ID?.trim() : 'e9f4c6cc-d5bd-4963-8ad0-e2d24b9c9cf3';
 const endpoint = 'https://huggingface.co';
-export const canConnect = location.protocol === 'http:' && location.hostname === '127.0.0.1';
+export const canConnect = hosted
+  ? Boolean(clientId && location.protocol === 'https:' && location.origin === import.meta.env.VITE_HF_ORIGIN)
+  : location.origin === 'http://127.0.0.1:8108';
 const callback = location.origin + '/auth/hf';
 const encode = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
 const random = () => encode(crypto.getRandomValues(new Uint8Array(32)));

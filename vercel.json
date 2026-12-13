@@ -1,0 +1,37 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build:vercel",
+  "outputDirectory": "dist",
+  "regions": ["bom1"],
+  "functions": {
+    "api/youtube.py": {
+      "maxDuration": 65,
+      "includeFiles": "backend/{claim_access,youtube_review}.py"
+    },
+    "api/claim.py": {
+      "maxDuration": 90,
+      "includeFiles": "backend/{claim_access,evidence_verifier}.py"
+    }
+  },
+  "headers": [
+    {
+      "source": "/auth/hf",
+      "headers": [
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Cache-Control", "value": "private, no-store" }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" }
+      ]
+    }
+  ],
+  "rewrites": [
+    { "source": "/((?!api/|assets/).*)", "destination": "/index.html" }
+  ]
+}

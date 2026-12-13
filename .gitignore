@@ -114,3 +114,6 @@ uploads/
 /evaluation/**/*.png
 /evaluation/**/*.jpg
 /evaluation/**/*.jpeg
+
+# Vercel CLI local project metadata
+.vercel/

@@ -1,0 +1,2 @@
+# Python function only. GPU inference runs outside Vercel.
+-r backend/requirements-demo.txt

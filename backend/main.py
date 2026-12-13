@@ -17,11 +17,13 @@ from fastapi.staticfiles import StaticFiles
 from claim_access import authorize_claim
 import frontier
 import video_preview
+import youtube_review
 
 app = FastAPI(title="TrustCheck AI Backend")
 
 app.include_router(frontier.router)
 app.include_router(video_preview.router)
+app.include_router(youtube_review.router)
 
 # Setup CORS
 app.add_middleware(

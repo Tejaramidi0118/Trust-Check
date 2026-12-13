@@ -1,3 +1,4 @@
+import { hosted } from '@/lib/runtime';
 import {useSyncExternalStore} from 'react';
 import {canConnect, connectHF, disconnectHF, hfStatus, subscribeHF} from '@/lib/hfSession';
 
@@ -7,7 +8,7 @@ export function ProcessingMode({cloud, busy, change, kind}: {
   const account=useSyncExternalStore(subscribeHF,hfStatus);
   return <div className="space-y-2">
     <div role="group" aria-label={kind + ' processing'} className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
-      {[true,false].map(remote => <button type="button" key={String(remote)} disabled={busy}
+      {(hosted ? [true] : [true,false]).map(remote => <button type="button" key={String(remote)} disabled={busy}
         aria-pressed={cloud===remote} onClick={()=>{if (cloud!==remote) change(remote);}}
         className={'rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-60 '+(cloud===remote?'bg-blue-700 text-white':'text-slate-700 hover:bg-white')}>
         {remote?'Free ZeroGPU':'Local'}</button>)}

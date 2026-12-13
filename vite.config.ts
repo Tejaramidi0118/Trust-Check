@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => ({
   server: {
     host: "::",
     port: 8080,
-    proxy: { "/verify/claim": "http://127.0.0.1:8000", "/analyze": "http://127.0.0.1:8000", "/capabilities": "http://127.0.0.1:8000" },
+    proxy: { "/api/youtube": "http://127.0.0.1:8000", "/verify/claim": "http://127.0.0.1:8000", "/analyze": "http://127.0.0.1:8000", "/capabilities": "http://127.0.0.1:8000" },
   },
   plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
   resolve: {

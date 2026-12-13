@@ -1,3 +1,4 @@
+import { hosted } from './runtime';
 import type { InferenceSession } from 'onnxruntime-web';
 
 type Runtime = typeof import('onnxruntime-web');
@@ -131,9 +132,16 @@ export async function getPublicVideo(value: string, signal: AbortSignal) {
   if (u.protocol !== 'https:' || u.username || u.password || u.port) throw Error('Use a public HTTPS video link.');
   const timeout = AbortSignal.any([signal, AbortSignal.timeout(75000)]);
   const direct = /\.(mp4|webm|mov)$/i.test(u.pathname);
+  if (hosted && !/\.mp4$/i.test(u.pathname))
+    throw Error('Use a direct HTTPS MP4 or a supported public post URL.');
   if (direct) {
     const res = await fetch(u, {credentials:'omit', referrerPolicy:'no-referrer', redirect:'error', signal:timeout});
     if (!res.ok || !res.body) throw Error('The host did not provide a readable video.');
+    const mime = res.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+    if (hosted && mime && !['video/mp4','application/octet-stream'].includes(mime)) {
+      await res.body.cancel();
+      throw Error('This link returned a page or unsupported file. Choose a direct MP4.');
+    }
     const reader = res.body.getReader();
     const parts: BlobPart[] = [];
     let size = 0;
@@ -141,7 +149,7 @@ export async function getPublicVideo(value: string, signal: AbortSignal) {
       const {value, done} = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > 50 * 1024 * 1024) { await reader.cancel(); throw Error('Video exceeds 50 MB.'); }
+      if (size > (hosted ? 50_000_000 : 50 * 1024 * 1024)) { await reader.cancel(); throw Error('Video exceeds 50 MB.'); }
       parts.push(value);
     }
     return new Blob(parts, {type: res.headers.get('content-type') || 'video/mp4'});

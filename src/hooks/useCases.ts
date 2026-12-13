@@ -100,6 +100,15 @@ export function useCases() {
 
   const deleteCase = useMutation({
     mutationFn: async (id: string) => {
+      const { data: files, error: lookup, count } = await supabase.from('media_files')
+        .select('file_path', { count: 'exact' }).eq('case_id', id);
+      if (lookup) throw lookup;
+      if (!user || files.length !== count || files.some(f => !f.file_path.startsWith(user.id + '/' + id + '/')))
+        throw new Error('Could not confirm all case files. Deletion stopped.');
+      if (files.length) {
+        const { error: cleanup } = await supabase.storage.from('media-files').remove(files.map(f => f.file_path));
+        if (cleanup) throw cleanup;
+      }
       const { error } = await supabase
         .from('cases')
         .delete()

@@ -84,8 +84,6 @@ export interface ForensicAnalysis {
   overallCredibility: number;
   credibilityLevel: CredibilityLevel;
   confidenceScore: number;
-  blockchainHash?: string;
-  blockchainTxId?: string;
   explanations: Explanation[];
   heatmapUrl?: string;
 }
@@ -110,5 +108,4 @@ export interface ForensicReport {
   journalisticSummary: string;
   recommendations: string[];
   integrityHash: string;
-  blockchainVerificationId?: string;
 }

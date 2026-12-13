@@ -9,7 +9,7 @@ export function useStats() {
     queryKey: ['stats'],
     queryFn: async () => {
       // Get case counts
-      const { count: totalCases } = await supabase
+      const { count: totalCases, error: casesError } = await supabase
         .from('cases')
         .select('*', { count: 'exact', head: true });
 
@@ -19,15 +19,16 @@ export function useStats() {
         .eq('status', 'open');
 
       // Get media file counts
-      const { count: totalMedia } = await supabase
+      const { count: totalMedia, error: mediaError } = await supabase
         .from('media_files')
         .select('*', { count: 'exact', head: true });
 
       // Get analysis results
-      const { data: analyses } = await supabase
+      const { data: analyses, error: analysesError } = await supabase
         .from('analysis_results')
         .select('credibility_level, status');
 
+      if (casesError || analysesError || mediaError) throw casesError || analysesError || mediaError;
       const completedAnalyses = analyses?.filter(a => a.status === 'completed') || [];
       const pendingAnalyses = analyses?.filter(a => a.status === 'pending' || a.status === 'processing') || [];
       
@@ -45,12 +46,13 @@ export function useStats() {
         .select('credibility_score')
         .not('credibility_score', 'is', null);
 
-      const scores = scoresData?.map(s => s.credibility_score).filter(Boolean) as number[] || [];
+      const scores = scoresData?.map(s => s.credibility_score).filter(s => s !== null) as number[] || [];
       const avgCredibility = scores.length > 0 
         ? scores.reduce((a, b) => a + b, 0) / scores.length 
-        : 50;
+        : null;
 
       return {
+        failedAnalyses: analyses?.filter(a => a.status === 'failed').length ?? 0,
         totalCases: totalCases ?? 0,
         openCases: openCases ?? 0,
         totalMedia: totalMedia ?? 0,

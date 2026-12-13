@@ -65,9 +65,13 @@ export function useMediaFiles(caseId?: string) {
 
   const uploadMedia = useMutation({
     mutationFn: async ({ file, caseId }: { file: File; caseId: string }) => {
-      // Upload to storage
+      if (!user || !caseId) throw new Error('Choose a case before uploading.');
+      if (!file.size || file.size > 50 * 1024 * 1024 || !/^(image|video|audio)\//.test(file.type))
+        throw new Error('Choose a nonempty image, video or audio file up to 50 MB.');
+      const { error: caseError } = await supabase.from('cases').select('id').eq('id', caseId).eq('user_id', user.id).single();
+      if (caseError) throw new Error('This case is unavailable.');
       const sanitizedName = sanitizeFilename(file.name);
-      const filePath = `${user!.id}/${caseId}/${Date.now()}-${sanitizedName}`;
+      const filePath = `${user.id}/${caseId}/${crypto.randomUUID()}-${sanitizedName}`;
       
       const { error: uploadError } = await supabase.storage
         .from('media-files')
@@ -85,7 +89,7 @@ export function useMediaFiles(caseId?: string) {
         .from('media_files')
         .insert({
           case_id: caseId,
-          user_id: user!.id,
+          user_id: user.id,
           file_name: sanitizedName, // Use sanitized name in DB
           file_path: filePath,
           file_size: file.size,
@@ -95,7 +99,14 @@ export function useMediaFiles(caseId?: string) {
         .select()
         .single();
       
-      if (error) throw error;
+      if (error) {
+        // An interrupted response may hide a committed insert. Only roll back confirmed rejections.
+        if (error.code) {
+          const { error: cleanup } = await supabase.storage.from('media-files').remove([filePath]);
+          if (cleanup) throw new Error('Upload failed and file cleanup could not be confirmed.');
+        }
+        throw error;
+      }
       return data;
     },
     onSuccess: () => {
@@ -107,8 +118,9 @@ export function useMediaFiles(caseId?: string) {
   const deleteMedia = useMutation({
     mutationFn: async ({ id, filePath }: { id: string; filePath: string }) => {
       // Delete from storage
-      await supabase.storage.from('media-files').remove([filePath]);
-      
+      const { error: storageError } = await supabase.storage.from('media-files').remove([filePath]);
+      if (storageError) throw storageError;
+
       // Delete from database
       const { error } = await supabase
         .from('media_files')

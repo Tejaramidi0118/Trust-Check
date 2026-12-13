@@ -1,0 +1,18 @@
+{
+  "video": {
+    "repo": "nakas/gpttrace-video-v8",
+    "revision": "871aa986c6df888d35b6e7747d3d6b5eeac65226",
+    "path": "onnx/frames_fp16w.onnx",
+    "name": "frames.onnx",
+    "sha": "ef347d40d026370900653ab707e1dd66087af5686593eecb0b19a6b1c5d90819",
+    "size": 633574709
+  },
+  "image": {
+    "repo": "Thermostatic/community-forensics-frontier-detector-2026-08",
+    "revision": "16db135220b318d811b207db576d90368980b595",
+    "path": "model.safetensors",
+    "sha": "2f445aecc310caee9b55d3ae0aeebc404a32d72e5836e30523ce0a9a1720cd47",
+    "real": -2.7269649505615234,
+    "ai": 3.3892130851745605
+  }
+}

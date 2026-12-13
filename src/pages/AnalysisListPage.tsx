@@ -16,8 +16,7 @@ import {
   Clock,
   Loader2,
   FileQuestion,
-  Upload,
-  Shield
+  Upload
 } from 'lucide-react';
 
 export default function AnalysisListPage() {
@@ -126,7 +125,7 @@ export default function AnalysisListPage() {
   const totalAnalyses = analyses?.length ?? 0;
   const completedAnalyses = analyses?.filter(a => a.status === 'completed').length ?? 0;
   const processingAnalyses = analyses?.filter(a => a.status === 'processing' || a.status === 'pending').length ?? 0;
-  const blockchainVerified = analyses?.filter(a => a.blockchain_tx_id).length ?? 0;
+  const failedAnalyses = analyses?.filter(a => a.status === 'failed').length ?? 0;
 
   return (
     <div className="min-h-screen">
@@ -167,11 +166,11 @@ export default function AnalysisListPage() {
           </div>
           <div className="forensic-card p-4 flex items-center gap-3">
             <div className="h-10 w-10 rounded-lg bg-analysis/10 flex items-center justify-center">
-              <Shield className="h-5 w-5 text-analysis" />
+              <AlertTriangle className="h-5 w-5 text-analysis" />
             </div>
             <div>
-              <p className="text-xl font-bold font-mono text-foreground">{blockchainVerified}</p>
-              <p className="text-xs text-muted-foreground">Verified</p>
+              <p className="text-xl font-bold font-mono text-foreground">{failedAnalyses}</p>
+              <p className="text-xs text-muted-foreground">Unavailable / failed</p>
             </div>
           </div>
         </div>
@@ -218,7 +217,7 @@ export default function AnalysisListPage() {
                     <div className="flex items-center gap-4">
                       {/* Credibility Meter */}
                       {analysis.status === 'completed' ? (
-                        <CredibilityMeter score={credibility} size="sm" />
+                        <span className="rounded-xl bg-blue-50 p-3 text-xs font-medium text-primary">Review<br/>required</span>
                       ) : (
                         <div className="h-16 w-16 rounded-full border-2 border-dashed border-muted flex items-center justify-center">
                           {analysis.status === 'processing' ? (
@@ -247,9 +246,9 @@ export default function AnalysisListPage() {
                       {/* Credibility Score */}
                       {analysis.status === 'completed' && (
                         <div className="text-right hidden sm:block">
-                          <p className="text-xs text-muted-foreground">Credibility</p>
+                          <p className="text-xs text-muted-foreground">Assessment</p>
                           <p className={`text-lg font-bold font-mono ${getCredibilityColor(analysis.credibility_score)}`}>
-                            {credibility}%
+                            Uncertain
                           </p>
                         </div>
                       )}

@@ -16,3 +16,12 @@ librosa
 torchaudio
 moviepy
 yt-dlp
+twilio
+
+python-dotenv==1.2.4
+
+# Audio decoding used by DeepfakeDetector
+pydub==0.25.1
+
+# Decoder required by Transformers video-classification
+av==18.1.1

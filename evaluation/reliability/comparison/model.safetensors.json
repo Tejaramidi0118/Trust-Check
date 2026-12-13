@@ -1,0 +1,14 @@
+{
+  "repo": "Thermostatic/community-forensics-frontier-detector-2026-08",
+  "revision": "16db135220b318d811b207db576d90368980b595",
+  "file": {
+    "rfilename": "model.safetensors",
+    "blobId": "43d0fe4d39017b9df7a7cf8e59dd3357b85fbefa",
+    "size": 87261988,
+    "lfs": {
+      "sha256": "2f445aecc310caee9b55d3ae0aeebc404a32d72e5836e30523ce0a9a1720cd47",
+      "size": 87261988,
+      "pointerSize": 133
+    }
+  }
+}

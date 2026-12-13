@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request, Response
 from pydantic import BaseModel
 from typing import Optional, List
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,204 +8,116 @@ import tempfile
 import os
 
 # Import our modules
-from claim_verifier import ClaimVerifier
-from deepfake_detector import DeepfakeDetector
+from evidence_verifier import ClaimVerifier
+from functools import lru_cache
+from screening import screening_result
+from pathlib import Path
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from claim_access import authorize_claim
+import frontier
+import video_preview
 
 app = FastAPI(title="TrustCheck AI Backend")
+
+app.include_router(frontier.router)
+app.include_router(video_preview.router)
 
 # Setup CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://localhost:8080", "http://127.0.0.1:8080"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-print("Initializing AI Models... (This may take a moment)")
 verifier = ClaimVerifier()
-detector = DeepfakeDetector()
-print("AI Models Ready.")
 
-class VerificationResponse(BaseModel):
-    verdict: str
-    truth_score: int
-    confidence: int
-    reasoning: str
-    sources: List[dict]
-    metadata: dict
+def media_enabled():
+    return os.getenv("MEDIA_SCREENING_ENABLED", "false").lower() == "true"
 
-class VisualResponse(BaseModel):
-    verdict: str
-    confidence: float
-    fake_probability: float
-    real_probability: float
-    details: Optional[dict] = None
+@lru_cache(maxsize=1)
+def get_detector():
+    if not media_enabled():
+        raise HTTPException(status_code=503, detail="Media screening is unavailable while detectors are being evaluated. Your file is not classified as real or fake.")
+    try:
+        from deepfake_detector import DeepfakeDetector
+        return DeepfakeDetector()
+    except Exception:
+        raise HTTPException(status_code=503, detail="The media detector could not load. No authenticity conclusion was made.")
 
-@app.get("/")
-def read_root():
-    return {"status": "TrustCheck AI Backend Running"}
+@app.get("/capabilities")
+def capabilities():
+    return {"frontier": frontier.enabled(), "media_screening": "experimental" if media_enabled() else "unavailable", "message": "Experimental media screening is configured." if media_enabled() else "Saving a case does not run a check. Use the experimental checks above for images, videos and links."}
 
-@app.post("/verify/claim", response_model=VerificationResponse)
-def verify_claim_endpoint(text: str = Form(...)): # Changed to Form for easier combining
+DIST = Path(__file__).resolve().parents[1] / "dist"
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.post("/verify/claim")
+def verify_claim_endpoint(request: Request, text: str = Form(..., max_length=2000)):
+    if not text.strip():
+        raise HTTPException(422, "Enter a claim.")
+    authorize_claim(request)
     try:
         result = verifier.verify(text)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        if isinstance(e, ValueError):
+            raise HTTPException(status_code=422, detail=str(e))
+        raise HTTPException(status_code=502, detail="Evidence verification is temporarily unavailable.")
 
 @app.post("/analyze/visual")
 async def analyze_visual(file: UploadFile = File(...)):
+    content_type = file.content_type or ""
+    media_type = content_type.split("/")[0]
+    if media_type not in {"image", "video", "audio"}:
+        raise HTTPException(status_code=415, detail="Choose an image, video, or audio file.")
+    detector = get_detector()
+    contents = await file.read(50 * 1024 * 1024 + 1)
+    if not contents or len(contents) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Choose a nonempty file up to 50 MB.")
     try:
-        content_type = file.content_type
-        print(f"Received file: {file.filename} ({content_type})")
-        
-        deepfake_result = {}
-        
-        # --- IMAGE ANALYSIS ---
-        if "image" in content_type:
-            contents = await file.read()
-            deepfake_result = detector.analyze_image(contents)
-
-        # --- VIDEO ANALYSIS ---
-        elif "video" in content_type:
-            # Save visual to temp file for OpenCV
-            with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as tmp:
-                shutil.copyfileobj(file.file, tmp)
-                tmp_path = tmp.name
-            
-            try:
-                deepfake_result = detector.analyze_video(tmp_path)
-            finally:
-                if os.path.exists(tmp_path): 
-                    try: os.remove(tmp_path)
-                    except: pass
-
-        # --- AUDIO ANALYSIS ---
-        elif "audio" in content_type:
-             with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp:
-                shutil.copyfileobj(file.file, tmp)
-                tmp_path = tmp.name
-            
-             try:
-                deepfake_result = detector.analyze_audio(tmp_path)
-             finally:
-                 if os.path.exists(tmp_path):
-                     try: os.remove(tmp_path)
-                     except: pass
-        
+        if media_type == "image":
+            result = detector.analyze_image(contents)
         else:
-            return {"error": "Unsupported file type", "verdict": "Error", "confidence": 0}
-            
-        # --- RETURN RESULT ---
-        # Ensure we always return the expected fields
-        final_verdict = deepfake_result.get("verdict", "Unknown")
-        final_confidence = deepfake_result.get("confidence", 0)
-        
-        return {
-            "verdict": final_verdict,
-            "confidence": final_confidence,
-            "fake_probability": deepfake_result.get("fake_prob", 0),
-            "real_probability": deepfake_result.get("real_prob", 0),
-            "media_analysis": deepfake_result,
-            "reasoning": f"Media Analysis: {final_verdict} ({final_confidence:.1f}% confidence)"
-        }
-
-    except Exception as e:
-        print(f"Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+            suffix = os.path.splitext(file.filename or "")[1] or (".mp4" if media_type == "video" else ".wav")
+            with tempfile.NamedTemporaryFile(suffix=suffix) as tmp:
+                tmp.write(contents)
+                tmp.flush()
+                result = detector.analyze_video(tmp.name) if media_type == "video" else detector.analyze_audio(tmp.name)
+        return screening_result(result, media_type)
+    except Exception:
+        raise HTTPException(status_code=503, detail="The detector could not complete this check. No authenticity conclusion was made.")
 
 @app.post("/analyze/image")
 async def analyze_image_endpoint(file: UploadFile = File(...)):
-    try:
-        content_type = file.content_type
-        if "image" not in content_type:
-             raise HTTPException(status_code=400, detail="File must be an image")
-             
-        contents = await file.read()
-        result = detector.analyze_image(contents)
-        return result
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    if not (file.content_type or "").startswith("image/"):
+        raise HTTPException(status_code=415, detail="Choose an image.")
+    return await analyze_visual(file)
 
 @app.post("/analyze/video")
 async def analyze_video_endpoint(file: UploadFile = File(...), context: Optional[str] = Form(None)):
-    try:
-        if not file.content_type.startswith('video/'):
-            raise HTTPException(status_code=400, detail="Invalid file type. Please upload a video.")
-        
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as temp_video:
-            shutil.copyfileobj(file.file, temp_video)
-            temp_path = temp_video.name
-            
-        try:
-            # 1. Forensic Analysis
-            media_result = detector.analyze_video(temp_path)
-            
-            # 2. Web Context Analysis (Hybrid)
-            # Use provided context OR filename (cleaned)
-            search_query = context if context else file.filename.replace('_', ' ').replace('-', ' ').split('.')[0]
-            
-            web_context = {"verdict": "Unchecked", "sources": []}
-            # Only search if query looks meaningful (>3 chars)
-            if search_query and len(search_query) > 3:
-                print(f"Running Web Context Check for: {search_query}")
-                try:
-                    web_context = verifier.verify(search_query)
-                except Exception as wc_e:
-                    print(f"Web Context Check Failed: {wc_e}")
-
-            media_result['web_context'] = web_context
-            media_result['meta'] = {
-                "title": file.filename,
-                "description": f"Uploaded file analysis. Context: {search_query}"
-            }
-
-            return media_result
-            
-        finally:
-            if os.path.exists(temp_path):
-                try: os.remove(temp_path)
-                except: pass
-                
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    if not (file.content_type or "").startswith("video/"):
+        raise HTTPException(status_code=415, detail="Choose a video.")
+    return await analyze_visual(file)
 
 @app.post("/analyze/audio")
 async def analyze_audio_endpoint(file: UploadFile = File(...)):
-    try:
-        content_type = file.content_type
-        if "audio" not in content_type:
-             raise HTTPException(status_code=400, detail="File must be an audio file")
-             
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp:
-            shutil.copyfileobj(file.file, tmp)
-            tmp_path = tmp.name
-            
-        try:
-            result = detector.analyze_audio(tmp_path)
-            if os.path.exists(tmp_path): 
-                try: os.remove(tmp_path)
-                except: pass
-            return result
-        except Exception as e:
-            if os.path.exists(tmp_path): 
-                try: os.remove(tmp_path)
-                except: pass
-            raise e
-            
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-from media_downloader import MediaDownloader
-
-# Initialize Downloader
-downloader = MediaDownloader()
+    if not (file.content_type or "").startswith("audio/"):
+        raise HTTPException(status_code=415, detail="Choose an audio file.")
+    return await analyze_visual(file)
 
 @app.post("/analyze/link")
 def analyze_link_endpoint(url: str = Form(...)): # Accept URL as Form data
+    get_detector()
+    from media_downloader import MediaDownloader
+    downloader = MediaDownloader()
     try:
-        print(f"Received Link Request: {url}")
         
         # 1. Download Video
         try:
@@ -222,7 +134,7 @@ def analyze_link_endpoint(url: str = Form(...)): # Accept URL as Form data
         # 2. Analyze Media (Forensics)
         try:
             # Determine type? Assuming video for now as most links are video
-            media_result = detector.analyze_video(filepath)
+            media_result = get_detector().analyze_video(filepath)
             
             # 3. Analyze Web Context (Fact Check on Title)
             # User wants "Search them also in web" (Reverse Search / Context)
@@ -248,7 +160,7 @@ def analyze_link_endpoint(url: str = Form(...)): # Accept URL as Form data
             # 5. Cleanup
             downloader.cleanup(filepath)
             
-            return media_result
+            return screening_result(media_result, "video")
             
         except Exception as e:
             if 'filepath' in locals(): downloader.cleanup(filepath)
@@ -257,6 +169,48 @@ def analyze_link_endpoint(url: str = Form(...)): # Accept URL as Form data
     except Exception as e:
         print(f"Link Analysis Failed: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/bot/whatsapp")
+async def whatsapp_webhook(request: Request):
+    """
+    Endpoint that Twilio calls when a user sends a message to the WhatsApp bot.
+    """
+    get_detector()
+    from whatsapp_handler import process_whatsapp_message
+    try:
+        # Parse Form Data from Twilio
+        form_data = await request.form()
+        data = {k: v for k, v in form_data.items()}
+        
+        print(f"Incoming WhatsApp Message from: {data.get('From', 'Unknown')}")
+        
+        # Initialize media models only for media requests.
+        twiml_response = await process_whatsapp_message(data, get_detector())
+        
+        return Response(content=twiml_response, media_type="application/xml")
+        
+    except Exception as e:
+        print(f"WhatsApp Webhook Error: {e}")
+        # Return generic error TwiML
+        from twilio.twiml.messaging_response import MessagingResponse
+        resp = MessagingResponse()
+        resp.message("⚠️ System Error. Please try again later.")
+        return Response(content=str(resp), media_type="application/xml")
+
+if (DIST / "index.html").is_file():
+    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def frontend(path: str):
+        if path in {"fevicon.ico", "robots.txt"}:
+            return FileResponse(DIST / path)
+        if path.split("/")[0] not in {"", "auth", "dashboard", "cases", "upload", "analysis",
+                                     "reports", "settings", "verify-claim"}:
+            raise HTTPException(404)
+        return FileResponse(DIST / "index.html", headers={"Cache-Control": "no-cache"})
+else:
+    app.get("/")(health)
+
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)

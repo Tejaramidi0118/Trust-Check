@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 import { useActivityLogs } from '@/hooks/useActivityLogs';
 import { formatDistanceToNow } from 'date-fns';
 
-const iconMap: Record<string, any> = {
+const iconMap: Record<string, typeof Upload> = {
   Upload,
   AlertTriangle,
   CheckCircle,

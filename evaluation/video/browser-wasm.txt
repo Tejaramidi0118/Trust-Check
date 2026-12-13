@@ -1,0 +1,4 @@
+adapter apple metal-3 false ort 1.31.1
+loaded seconds 7.605290000081062
+probe -3.553145408630371
+Stopped after 304 seconds elapsed, before any full clip result.

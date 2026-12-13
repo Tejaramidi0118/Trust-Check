@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -8,16 +9,15 @@ import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { AppLayout } from "@/components/layout/AppLayout";
 import Index from "./pages/Index";
 import AuthPage from "./pages/AuthPage";
-import Dashboard from "./pages/Dashboard";
-import CasesPage from "./pages/CasesPage";
-import CaseDetailPage from "./pages/CaseDetailPage";
-import UploadPage from "./pages/UploadPage";
-import AnalysisPage from "./pages/AnalysisPage";
-import AnalysisListPage from "./pages/AnalysisListPage";
-import ReportsPage from "./pages/ReportsPage";
-import BlockchainPage from "./pages/BlockchainPage";
-import SettingsPage from "./pages/SettingsPage";
-import ClaimVerifierPage from "./pages/ClaimVerifierPage";
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const CasesPage = lazy(() => import("./pages/CasesPage"));
+const CaseDetailPage = lazy(() => import("./pages/CaseDetailPage"));
+const UploadPage = lazy(() => import("./pages/UploadPage"));
+const AnalysisPage = lazy(() => import("./pages/AnalysisPage"));
+const AnalysisListPage = lazy(() => import("./pages/AnalysisListPage"));
+const ReportsPage = lazy(() => import("./pages/ReportsPage"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+const ClaimVerifierPage = lazy(() => import("./pages/ClaimVerifierPage"));
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -29,7 +29,7 @@ const App = () => (
         <Toaster />
         <Sonner />
         <BrowserRouter>
-          <Routes>
+          <Suspense fallback={<div role="status" className="p-10 text-center text-muted-foreground">Loading workspace…</div>}><Routes>
             <Route path="/" element={<Index />} />
             <Route path="/auth" element={<AuthPage />} />
             <Route path="/dashboard" element={
@@ -67,11 +67,6 @@ const App = () => (
                 <AppLayout><ReportsPage /></AppLayout>
               </ProtectedRoute>
             } />
-            <Route path="/blockchain" element={
-              <ProtectedRoute>
-                <AppLayout><BlockchainPage /></AppLayout>
-              </ProtectedRoute>
-            } />
             <Route path="/settings" element={
               <ProtectedRoute>
                 <AppLayout><SettingsPage /></AppLayout>
@@ -83,7 +78,7 @@ const App = () => (
               </ProtectedRoute>
             } />
             <Route path="*" element={<NotFound />} />
-          </Routes>
+          </Routes></Suspense>
         </BrowserRouter>
       </TooltipProvider>
     </AuthProvider>

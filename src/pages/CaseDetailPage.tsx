@@ -281,7 +281,7 @@ export default function CaseDetailPage() {
                       {/* Thumbnail or Icon */}
                       <div className="h-16 w-16 rounded-lg bg-muted flex items-center justify-center shrink-0">
                         {analysisStatus === 'completed' ? (
-                          <CredibilityMeter score={credibility} size="sm" />
+                          <span className="rounded-xl bg-blue-50 p-3 text-xs font-medium text-primary">Review<br/>required</span>
                         ) : analysisStatus === 'processing' ? (
                           <Loader2 className="h-6 w-6 text-muted-foreground animate-spin" />
                         ) : (
@@ -303,7 +303,7 @@ export default function CaseDetailPage() {
                       </div>
 
                       {/* View Button */}
-                      <Button variant="outline" size="sm">
+                      <Button variant="outline" size="sm" aria-label={`View ${media.file_name}`}>
                         {analysisStatus === 'completed' ? (
                           <Eye className="h-4 w-4" />
                         ) : analysisStatus === 'processing' ? (

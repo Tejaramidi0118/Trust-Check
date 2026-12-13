@@ -1,0 +1,18 @@
+{
+  "model": "16db135220b318d811b207db576d90368980b595",
+  "real_below": -2.7269649505615234,
+  "ai_above": 3.3892130851745605,
+  "otherwise": "Inconclusive",
+  "calibration_files": {
+    "frontier-forenroute.json": "70ad11f8b62d5067d3bebff3fe395ba2e50612b68c401957117a1a1d36502bab",
+    "frontier-ai2k.json": "dafecdb9203a65230944692bc48fe6717cc200316fc2c5aa023c5e13c5289bb0"
+  },
+  "calibration_images": 359,
+  "max_wrong_per_calibration_stratum": 0.04,
+  "gates": "For each source and view: real specificity >=95%, AI recall >=90%; report correct real rate and inconclusive rates separately.",
+  "fresh_manifests": {
+    "forenroute": "02394278f7212135e54b1b9088e27967113e7b268fbc042dd6ac7ca1640b01e4",
+    "ai2k": "0c26cd9f710be80b42f33a92252cbddb0533a4b3171690e93243286e3ae224a7",
+    "web": "3447daaa82c6224648de247309d975d8975e20c9c57075f6f9114887e58af986"
+  }
+}

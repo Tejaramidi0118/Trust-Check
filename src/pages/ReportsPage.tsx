@@ -12,7 +12,6 @@ import {
   Download, 
   Eye, 
   Calendar,
-  Shield,
   CheckCircle,
   AlertTriangle,
   Loader2,
@@ -25,12 +24,7 @@ export default function ReportsPage() {
   const navigate = useNavigate();
   const [generatingId, setGeneratingId] = useState<string | null>(null);
 
-  const getCredibilityStatus = (score: number | null) => {
-    if (!score) return 'uncertain';
-    if (score >= 70) return 'authentic';
-    if (score >= 40) return 'suspicious';
-    return 'manipulated';
-  };
+  const getCredibilityStatus = (_score: number | null) => 'uncertain' as const;
 
   const getStatusBadge = (status: 'authentic' | 'suspicious' | 'manipulated' | 'uncertain') => {
     switch (status) {
@@ -51,6 +45,7 @@ export default function ReportsPage() {
       const mediaFile = report.media_files as { file_name: string; cases: { title: string } | null } | null;
       await generateForensicReport({
         analysis: report,
+        type: 'media',
         caseName: mediaFile?.cases?.title || 'Unknown Case',
         mediaFileName: mediaFile?.file_name || 'Unknown File'
       });
@@ -69,14 +64,13 @@ export default function ReportsPage() {
 
   // Calculate stats
   const totalReports = reports.length;
-  const blockchainVerified = reports.filter(r => r.blockchain_tx_id).length;
 
   if (isLoading) {
     return (
       <div className="min-h-screen">
         <Header title="Forensic Reports" subtitle="Generated analysis reports" />
         <div className="p-6 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {[...Array(3)].map((_, i) => (
               <Skeleton key={i} className="h-24 rounded-lg" />
             ))}
@@ -115,7 +109,7 @@ export default function ReportsPage() {
 
       <div className="p-6 space-y-6">
         {/* Report Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="forensic-card p-5 flex items-center gap-4">
             <div className="h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center">
               <FileText className="h-6 w-6 text-primary" />
@@ -123,15 +117,6 @@ export default function ReportsPage() {
             <div>
               <p className="text-2xl font-bold font-mono text-foreground">{totalReports}</p>
               <p className="text-sm text-muted-foreground">Total Reports</p>
-            </div>
-          </div>
-          <div className="forensic-card p-5 flex items-center gap-4">
-            <div className="h-12 w-12 rounded-lg bg-trust/10 flex items-center justify-center">
-              <Shield className="h-6 w-6 text-trust" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold font-mono text-foreground">{blockchainVerified}</p>
-              <p className="text-sm text-muted-foreground">Blockchain Verified</p>
             </div>
           </div>
           <div className="forensic-card p-5 flex items-center gap-4">
@@ -198,12 +183,11 @@ export default function ReportsPage() {
                     <div className="flex items-center gap-3">
                       {/* Credibility Score */}
                       <div className="text-right hidden sm:block">
-                        <p className="text-xs text-muted-foreground">Credibility</p>
+                        <p className="text-xs text-muted-foreground">Assessment</p>
                         <p className={`text-lg font-bold font-mono ${
-                          credibility >= 70 ? 'text-trust' :
-                          credibility >= 40 ? 'text-warning' : 'text-danger'
+                          'text-muted-foreground'
                         }`}>
-                          {credibility}%
+                          Uncertain
                         </p>
                       </div>
 

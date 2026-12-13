@@ -1,170 +1,28 @@
-import { 
-  Shield, 
-  FileSearch, 
-  AlertTriangle, 
-  CheckCircle, 
-  TrendingUp,
-  Clock,
-  Loader2
-} from 'lucide-react';
+import { ArrowUpRight, Search, Upload, FolderOpen, FileSearch, Clock, ArrowRight, FlaskConical } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { Header } from '@/components/layout/Header';
-import { StatsCard } from '@/components/dashboard/StatsCard';
 import { CaseCard } from '@/components/dashboard/CaseCard';
 import { RecentActivity } from '@/components/dashboard/RecentActivity';
-import { CredibilityMeter } from '@/components/dashboard/CredibilityMeter';
+import { EvidenceOrbit } from '@/components/visuals/EvidenceOrbit';
 import { Button } from '@/components/ui/button';
-import { Link } from 'react-router-dom';
 import { useCases } from '@/hooks/useCases';
 import { useStats } from '@/hooks/useStats';
-
 export default function Dashboard() {
-  const { cases, isLoading: casesLoading } = useCases();
-  const { data: stats, isLoading: statsLoading } = useStats();
-
-  const recentCases = cases.slice(0, 3);
-
-  return (
-    <div className="min-h-screen">
-      <Header 
-        title="Dashboard" 
-        subtitle="Real-time forensic analysis overview"
-      />
-
-      <div className="p-6 space-y-6">
-        {/* Stats Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {statsLoading ? (
-            Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="forensic-card p-5 animate-pulse">
-                <div className="h-20 bg-muted rounded" />
-              </div>
-            ))
-          ) : (
-            <>
-              <StatsCard
-                title="Total Cases"
-                value={stats?.totalCases ?? 0}
-                subtitle="Active investigations"
-                icon={FileSearch}
-                variant="primary"
-              />
-              <StatsCard
-                title="Deepfakes Detected"
-                value={stats?.deepfakesDetected ?? 0}
-                subtitle="Manipulated media"
-                icon={AlertTriangle}
-                variant="danger"
-              />
-              <StatsCard
-                title="Verified Authentic"
-                value={stats?.verifiedAuthentic ?? 0}
-                subtitle="Media cleared"
-                icon={CheckCircle}
-                variant="trust"
-              />
-              <StatsCard
-                title="Pending Analysis"
-                value={stats?.pendingAnalyses ?? 0}
-                subtitle="In queue"
-                icon={Clock}
-                variant="warning"
-              />
-            </>
-          )}
-        </div>
-
-        {/* Main Content Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Cases Section */}
-          <div className="lg:col-span-2 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-foreground">Recent Cases</h2>
-              <Link to="/cases">
-                <Button variant="ghost" size="sm">View All</Button>
-              </Link>
-            </div>
-            
-            {casesLoading ? (
-              <div className="flex items-center justify-center py-12">
-                <Loader2 className="h-8 w-8 animate-spin text-primary" />
-              </div>
-            ) : recentCases.length > 0 ? (
-              <div className="space-y-3">
-                {recentCases.map((caseData, index) => (
-                  <div 
-                    key={caseData.id}
-                    className="animate-fade-in"
-                    style={{ animationDelay: `${index * 100}ms` }}
-                  >
-                    <CaseCard caseData={caseData} />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="forensic-card p-12 text-center">
-                <FileSearch className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                <h3 className="font-semibold text-foreground mb-2">No cases yet</h3>
-                <p className="text-sm text-muted-foreground mb-4">
-                  Start your first investigation by uploading media for analysis.
-                </p>
-                <Link to="/upload">
-                  <Button variant="forensic">Create First Case</Button>
-                </Link>
-              </div>
-            )}
-          </div>
-
-          {/* Right Sidebar */}
-          <div className="space-y-6">
-            {/* Threat Level */}
-            <div className="forensic-card p-6">
-              <h3 className="font-semibold text-foreground mb-4 text-center">
-                Platform Trust Level
-              </h3>
-              <div className="flex justify-center">
-                <CredibilityMeter score={stats?.avgCredibility ?? 50} size="lg" />
-              </div>
-              <p className="text-center text-xs text-muted-foreground mt-4">
-                Based on {stats?.completedAnalyses ?? 0} analyses
-              </p>
-            </div>
-
-            {/* Recent Activity */}
-            <RecentActivity />
-          </div>
-        </div>
-
-        {/* Quick Actions */}
-        <div className="forensic-card p-6">
-          <h3 className="font-semibold text-foreground mb-4">Quick Actions</h3>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <Link to="/upload">
-              <Button variant="forensic" className="w-full h-auto py-4 flex-col gap-2">
-                <Shield className="h-6 w-6" />
-                <span>New Analysis</span>
-              </Button>
-            </Link>
-            <Link to="/cases">
-              <Button variant="glass" className="w-full h-auto py-4 flex-col gap-2">
-                <FileSearch className="h-6 w-6" />
-                <span>Browse Cases</span>
-              </Button>
-            </Link>
-            <Link to="/reports">
-              <Button variant="glass" className="w-full h-auto py-4 flex-col gap-2">
-                <TrendingUp className="h-6 w-6" />
-                <span>View Reports</span>
-              </Button>
-            </Link>
-            <Link to="/blockchain">
-              <Button variant="glass" className="w-full h-auto py-4 flex-col gap-2">
-                <CheckCircle className="h-6 w-6" />
-                <span>Verify Hash</span>
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  const {cases, isLoading, error: casesError} = useCases();
+  const {data: stats, isLoading: statsLoading, error} = useStats();
+  const chart = [{name:'Completed',value:stats?.completedAnalyses ?? 0,color:'#2563eb'}, {name:'In progress',value:stats?.pendingAnalyses ?? 0,color:'#93b7f7'}, {name:'Unavailable / failed',value:stats?.failedAnalyses ?? 0,color:'#cbd5e1'}];
+  const total = chart.reduce((sum, item) => sum + item.value, 0);
+  return <><Header title="Overview" subtitle="A clearer view of your evidence."/><div className="page-shell space-y-8">
+    <section className="workspace-hero grid items-center overflow-hidden lg:grid-cols-[1.3fr_1fr]">
+      <div className="p-7 sm:p-10"><span className="eyebrow">THE EVIDENCE WORKSPACE</span><h2 className="mt-4 text-3xl font-semibold leading-[1.13] sm:text-[42px]">Look closer.<br/><span className="text-primary">Know what supports it.</span></h2><p className="mt-5 max-w-md text-sm leading-7 text-muted-foreground">Check a claim against published sources, inspect the evidence, and keep your investigations in one place.</p><div className="mt-6 flex flex-wrap gap-3"><Button asChild size="lg"><Link to="/verify-claim">Verify a claim <ArrowUpRight className="ml-3 h-4 w-4"/></Link></Button><Button asChild size="lg" variant="outline"><Link to="/upload">Check images, videos & links</Link></Button></div></div>
+      <div className="hidden sm:block"><EvidenceOrbit/></div>
+    </section>
+    <div className="flex items-center justify-between"><h2 className="text-xl font-semibold">Your workspace at a glance</h2><span className="text-xs text-muted-foreground">Private to your account</span></div>
+    {error ? <p role="alert" className="rounded-xl border p-5 text-danger">Workspace counts could not load. Please refresh.</p> : <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">{[{label:'Total cases',value:stats?.totalCases,icon:FolderOpen}, {label:'Media files',value:stats?.totalMedia,icon:Upload}, {label:'Completed screenings',value:stats?.completedAnalyses,icon:FileSearch}, {label:'In progress',value:stats?.pendingAnalyses,icon:Clock}].map(item => <div key={item.label} className="forensic-card p-5"><div className="flex items-center justify-between"><p className="text-xs text-muted-foreground">{item.label}</p><item.icon size={17} className="text-primary"/></div><p className="mt-4 text-3xl font-semibold tracking-tight">{statsLoading ? '—' : item.value ?? 0}</p></div>)}</div>}
+    <div className="grid gap-7 xl:grid-cols-[1.6fr_1fr]"><section><div className="mb-4 flex justify-between"><h2 className="text-xl font-semibold">Recent cases</h2><Link to="/cases" className="flex items-center gap-2 text-xs font-medium text-primary">View all <ArrowRight size={14}/></Link></div>{isLoading ? <div className="forensic-card p-10 text-muted-foreground">Loading your cases…</div> : casesError ? <div className="forensic-card p-8 text-danger">Cases could not load. Please refresh.</div> : cases.length ? <div className="space-y-3">{cases.slice(0,3).map(c => <CaseCard key={c.id} caseData={c}/>)}</div> : <div className="forensic-card flex min-h-64 flex-col items-center justify-center p-8 text-center"><div className="mb-4 rounded-2xl bg-blue-50 p-4"><FolderOpen className="h-7 w-7 text-primary"/></div><h3 className="text-lg font-semibold">A fresh start for your evidence</h3><p className="mt-2 max-w-xs text-sm leading-6 text-muted-foreground">Create a case to organize files and review your findings.</p><Button asChild variant="outline" className="mt-5"><Link to="/cases">Create a case <ArrowRight size={15} className="ml-2"/></Link></Button></div>}</section>
+    <section className="forensic-card p-6"><h2 className="text-lg font-semibold">Screening activity</h2><p className="mt-1 text-xs text-muted-foreground">Processing status, not an authenticity score</p>{total && !error ? <><div className="h-40" role="img" aria-label={chart.map(c => `${c.name}: ${c.value}`).join(', ')}><ResponsiveContainer><PieChart><Pie data={chart} dataKey="value" innerRadius={46} outerRadius={65} strokeWidth={4}>{chart.map(c => <Cell key={c.name} fill={c.color}/>)}</Pie><Tooltip/></PieChart></ResponsiveContainer></div>{chart.map(c => <div key={c.name} className="mt-3 flex items-center gap-2 text-xs"><span style={{background:c.color}} className="h-2 w-2 rounded-full"/>{c.name}<strong className="ml-auto">{c.value}</strong></div>)}</> : <div className="flex min-h-52 flex-col items-center justify-center text-center"><div className="mb-4 h-24 w-24 rounded-full border-[12px] border-blue-50"/><p className="text-sm font-medium">{error ? 'Activity unavailable' : 'No screening activity yet'}</p><p className="mt-1 text-xs text-muted-foreground">{error ? 'Refresh to try again.' : 'Your actual results will appear here.'}</p></div>}</section></div>
+    <section className="grid gap-4 md:grid-cols-2"><Link to="/verify-claim" className="forensic-card group flex items-start gap-4 p-6 transition-colors hover:border-blue-300"><Search className="h-6 w-6 text-primary"/><div><h3 className="font-semibold">Follow the sources</h3><p className="mt-1 text-sm leading-6 text-muted-foreground">Search for evidence and read a cited explanation.</p></div><ArrowUpRight className="ml-auto h-5 w-5 shrink-0 text-primary"/></Link><div className="forensic-card flex gap-4 p-6"><FlaskConical className="h-6 w-6 shrink-0 text-primary"/><div><h3 className="font-semibold">Media screening is experimental</h3><p className="mt-1 text-sm leading-6 text-muted-foreground">Model signals can be wrong. An unavailable check never counts as a pass.</p></div></div></section>
+    <RecentActivity/>
+  </div></>;
 }

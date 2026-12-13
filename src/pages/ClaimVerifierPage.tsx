@@ -1,27 +1,32 @@
+import { useAuth } from '@/contexts/AuthContext';
 
 import { useState } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Search, Globe, CheckCircle, AlertTriangle, XCircle, ExternalLink, Loader2, Info, Download } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface VerificationResult {
     verdict: string;
-    confidence: number;
-    truth_score: number;
+    query?: string;
+    evidence_counts?: { found?: number; analyzed?: number };
+    providers?: Array<{ provider: string; status: string; message: string }>;
+    answer?: { text: string; citations: Array<{ source_id: number; title: string; url: string }> };
     reasoning: string;
     sources: Array<{
         title: string;
         url: string;
         snippet: string;
         source_domain: string;
-        timestamp: string;
+        published_at?: string;
+        verdict?: string;
+        reason?: string;
+        quote?: string;
     }>;
-    metadata: {
+    metadata?: {
         extraction: {
             event: string;
             location: string | null;
@@ -31,6 +36,7 @@ interface VerificationResult {
 }
 
 export default function ClaimVerifierPage() {
+    const { session } = useAuth();
     const [claim, setClaim] = useState('');
     const [isVerifying, setIsVerifying] = useState(false);
     const [result, setResult] = useState<VerificationResult | null>(null);
@@ -45,20 +51,24 @@ export default function ClaimVerifierPage() {
         formData.append('text', claim);
 
         try {
-            // Use the correct API endpoint
-            const response = await fetch('http://localhost:8000/verify/claim', {
+            if (!session) throw new Error('Sign in or continue as a guest to check a claim.');
+            const response = await fetch('/verify/claim', {
                 method: 'POST',
+                headers: { Authorization: 'Bearer ' + session.access_token },
+                signal: AbortSignal.timeout(90000),
                 body: formData,
             });
 
-            if (!response.ok) throw new Error('Verification failed');
+            if (!response.ok) {
+                const problem = await response.json().catch(() => null);
+                throw new Error(typeof problem?.detail === 'string' ? problem.detail : 'Verification failed. Please retry.');
+            }
 
             const data = await response.json();
             setResult(data);
             toast.success('Claim verification complete');
         } catch (err) {
-            console.error(err);
-            toast.error('Failed to verify claim. Please try again.');
+            toast.error(err instanceof Error ? err.message : 'Verification failed. Please retry.');
         } finally {
             setIsVerifying(false);
         }
@@ -66,10 +76,12 @@ export default function ClaimVerifierPage() {
 
     const getVerdictColor = (verdict: string) => {
         switch (verdict.toLowerCase()) {
+            case 'evidence supports':
             case 'true':
             case 'likely true':
             case 'possibly true':
                 return 'text-trust bg-trust/10 border-trust/20';
+            case 'evidence contradicts':
             case 'false':
             case 'likely false':
             case 'false claim':
@@ -81,10 +93,12 @@ export default function ClaimVerifierPage() {
 
     const getVerdictIcon = (verdict: string) => {
         switch (verdict.toLowerCase()) {
+            case 'evidence supports':
             case 'true':
             case 'likely true':
             case 'possibly true':
                 return CheckCircle;
+            case 'evidence contradicts':
             case 'false':
             case 'likely false':
                 return XCircle;
@@ -93,24 +107,27 @@ export default function ClaimVerifierPage() {
         }
     };
 
-    const Icon = result ? getVerdictIcon(result.verdict) : HelpCircle;
+    const Icon = result ? getVerdictIcon(result.verdict) : AlertTriangle;
 
     return (
         <div className="min-h-screen bg-background">
-            <Header title="Media Claim Verifier" subtitle="Fact-check claims using AI and real-time web search" />
+            <Header title="Claim verifier" subtitle="Find the sources. Read the context. Make an informed judgment." />
 
-            <main className="container mx-auto p-6 max-w-4xl space-y-8">
+            <main className="page-shell max-w-5xl space-y-8">
 
+                <div className="space-y-3"><span className="eyebrow">START WITH A QUESTION</span><h2 className="text-3xl font-semibold sm:text-4xl">What would you like to <span className="text-primary">check?</span></h2><p className="max-w-2xl text-sm leading-7 text-muted-foreground">Describe a specific claim, including dates and locations when possible. We’ll look for published evidence and link you to the sources.</p></div>
                 {/* Input Section */}
                 <section className="space-y-4">
                     <div className="forensic-card p-6 space-y-4">
                         <h2 className="text-lg font-semibold flex items-center gap-2">
                             <Search className="w-5 h-5 text-primary" />
-                            Analyze a Claim
+                            Your claim
                         </h2>
                         <Textarea
+                            aria-label="Claim to verify"
                             placeholder="Enter a claim to verify (e.g., 'This video shows an earthquake in Nepal')"
-                            className="resize-none h-32 text-lg bg-muted/50"
+                            className="resize-none min-h-40 text-base bg-white leading-7"
+                            maxLength={2000}
                             value={claim}
                             onChange={(e) => setClaim(e.target.value)}
                         />
@@ -124,7 +141,7 @@ export default function ClaimVerifierPage() {
                                 {isVerifying ? (
                                     <>
                                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                        Verifying Sources...
+                                        Searching and assessing sources…
                                     </>
                                 ) : (
                                     <>
@@ -153,11 +170,9 @@ export default function ClaimVerifierPage() {
                                 </div>
 
                                 <div className="w-full md:w-64 space-y-2">
-                                    <div className="flex justify-between text-sm font-medium">
-                                        <span>Confidence Score</span>
-                                        <span>{result.confidence}%</span>
-                                    </div>
-                                    <Progress value={result.confidence} className="h-3" />
+                                    <p className="text-sm text-muted-foreground">
+                                        {result.evidence_counts?.found ?? 0} sources found · {result.evidence_counts?.analyzed ?? 0} assessed
+                                    </p>
                                     <Button
                                         variant="outline"
                                         size="sm"
@@ -196,6 +211,26 @@ export default function ClaimVerifierPage() {
                             )}
                         </div>
 
+                        {result.answer && (
+                            <Card className="border-primary/30 break-words">
+                                <CardHeader><CardTitle>Evidence-based answer</CardTitle></CardHeader>
+                                <CardContent className="space-y-3">
+                                    <p className="whitespace-pre-wrap">{result.answer.text}</p>
+                                    <div className="flex flex-wrap gap-3">
+                                        {result.answer.citations.map(citation => (
+                                            <a key={citation.source_id} href={citation.url} target="_blank" rel="noopener noreferrer" className="text-primary underline text-sm">
+                                                [{citation.source_id}] {citation.title}
+                                            </a>
+                                        ))}
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        )}
+                        {result.query && <p className="text-sm text-muted-foreground">Search query: {result.query}</p>}
+                        {result.providers?.map((notice, index) => (
+                            <p role="status" key={index} className="text-sm text-warning">{notice.provider}: {notice.message}</p>
+                        ))}
+
                         {/* Evidence List */}
                         <div className="grid gap-4">
                             <h3 className="text-xl font-semibold flex items-center gap-2">
@@ -220,12 +255,15 @@ export default function ClaimVerifierPage() {
                                                         </a>
                                                     </CardTitle>
                                                     <CardDescription className="text-xs font-mono">
-                                                        {source.source_domain.toUpperCase()} • {new Date(source.timestamp).toLocaleDateString()}
+                                                        {source.source_domain?.toUpperCase()} {source.published_at ? `• ${source.published_at}` : ""}
                                                     </CardDescription>
                                                 </div>
                                             </div>
                                         </CardHeader>
                                         <CardContent>
+                                            <Badge variant="outline" className="mb-2">{source.verdict?.replace(/_/g, ' ') || 'not assessed'}</Badge>
+                                            {source.quote && <blockquote className="border-l-2 pl-3 mb-3 text-sm">{source.quote}</blockquote>}
+                                            {source.reason && <p className="text-sm mb-2">{source.reason}</p>}
                                             <p className="text-sm text-foreground/80 line-clamp-3">
                                                 "{source.snippet}"
                                             </p>
@@ -242,6 +280,3 @@ export default function ClaimVerifierPage() {
     );
 }
 
-function HelpCircle(props: any) {
-    return <AlertTriangle {...props} />
-}
